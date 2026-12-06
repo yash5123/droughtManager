@@ -272,7 +272,7 @@ We ran a mathematical intervention. By replacing the logistic curve with a **han
 
 <div align="center">
   
-  Made with a lot of weather data by [yash5123](https://github.com/yash5123) and [SanskarEdhate](https://github.com/SanskarEdhate)
+  Made with a lot of weather data by [yash5123](https://github.com/yash5123)
   <p><i>Built to turn climate data into human action.</i></p>
 
   <a href="https://github.com/yash5123">
