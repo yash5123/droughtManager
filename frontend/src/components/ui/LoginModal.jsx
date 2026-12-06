@@ -1,25 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import { X, Lock, Loader2 } from 'lucide-react';
+import { X, Lock } from 'lucide-react';
 import { useGoogleLogin } from '@react-oauth/google';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useToast } from './Toast.jsx';
+import EmailAuthForm from './EmailAuthForm.jsx';
 
 const hasGoogleClientId = !!(import.meta.env.VITE_GOOGLE_CLIENT_ID);
 
 export default function LoginModal() {
-  const { loginModalOpen, closeLoginModal, loginGoogle, loginEmail, registerEmail } = useAuth();
+  const { loginModalOpen, closeLoginModal, loginGoogle } = useAuth();
   const { addToast } = useToast();
-  const [error, setError] = useState('');
-  const [mode, setMode] = useState('login');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const [googleError, setGoogleError] = useState('');
   const overlayRef = useRef(null);
 
   useEffect(() => {
     if (loginModalOpen) {
-      setTimeout(() => setError(''), 0);
+      setTimeout(() => setGoogleError(''), 0);
     }
   }, [loginModalOpen]);
 
@@ -31,38 +27,6 @@ export default function LoginModal() {
 
   if (!loginModalOpen) return null;
 
-  const handleEmailSubmit = async (e) => {
-    e.preventDefault();
-    setError('');
-    if (mode === 'register' && name.trim().length < 3) {
-      setError('Name must be at least 3 characters');
-      return;
-    }
-    if (!email.trim()) {
-      setError('Email is required');
-      return;
-    }
-    if (password.length < (mode === 'register' ? 8 : 1)) {
-      setError(mode === 'register' ? 'Password must be at least 8 characters' : 'Password is required');
-      return;
-    }
-    setSubmitting(true);
-    try {
-      if (mode === 'register') {
-        await registerEmail(name.trim(), email.trim(), password);
-        addToast('Account created securely', 'success');
-      } else {
-        await loginEmail(email.trim(), password);
-        addToast('Signed in securely', 'success');
-      }
-      closeLoginModal();
-    } catch (err) {
-      setError(err.response?.data?.errors?.[0]?.msg || err.response?.data?.error || 'Authentication failed');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   return (
     <div
       ref={overlayRef}
@@ -73,14 +37,13 @@ export default function LoginModal() {
       }}
       onClick={(e) => e.target === overlayRef.current && closeLoginModal()}
     >
-      <div 
-        style={{ 
-          width: '100%', maxWidth: '420px', padding: '40px', position: 'relative', 
-          border: '1px solid rgba(255,255,255,0.1)',
+      <div
+        style={{
+          width: '100%', maxWidth: '420px', maxHeight: '90vh', overflowY: 'auto', padding: '36px', position: 'relative',
+          border: 'var(--glass-border)',
           borderRadius: '24px',
           boxShadow: '0 24px 64px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.1)',
           background: 'var(--bg-gradient)',
-          overflow: 'hidden',
           animation: 'slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1)'
         }}
       >
@@ -90,17 +53,17 @@ export default function LoginModal() {
 
         {/* Content */}
         <div style={{ position: 'relative', zIndex: 1 }}>
-          <button 
-            onClick={closeLoginModal} 
-            style={{ position: 'absolute', top: '-10px', right: '-10px', width: '32px', height: '32px', borderRadius: '50%', background: 'var(--glass-bg)', border: 'var(--glass-border)', color: 'var(--text-tertiary)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.2s' }} 
+          <button
+            onClick={closeLoginModal}
+            style={{ position: 'absolute', top: '-10px', right: '-10px', width: '32px', height: '32px', borderRadius: '50%', background: 'var(--glass-bg)', border: 'var(--glass-border)', color: 'var(--text-tertiary)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.2s' }}
             aria-label="Close"
             onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--text-primary)'; e.currentTarget.style.background = 'var(--nav-hover-bg)'; }}
             onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--text-tertiary)'; e.currentTarget.style.background = 'var(--glass-bg)'; }}
           >
             <X size={16} />
           </button>
-          
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '16px', marginBottom: '32px' }}>
+
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '16px', marginBottom: '28px' }}>
             <div style={{ width: '64px', height: '64px', borderRadius: '20px', background: 'linear-gradient(135deg, rgba(59,130,246,0.15) 0%, rgba(6,182,212,0.15) 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid rgba(59,130,246,0.3)', boxShadow: '0 8px 32px rgba(59,130,246,0.2)' }}>
               <Lock size={28} style={{ color: 'var(--accent-cyan)', filter: 'drop-shadow(0 0 8px rgba(6,182,212,0.5))' }} />
             </div>
@@ -112,45 +75,23 @@ export default function LoginModal() {
             </div>
           </div>
 
-          {error && (
-            <div style={{ padding: '12px 16px', background: 'var(--risk-extreme-tint)', borderLeft: '3px solid var(--accent-red)', color: 'var(--text-primary)', fontSize: '13px', marginBottom: '20px', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          {googleError && (
+            <div style={{ padding: '12px 16px', background: 'var(--risk-extreme-tint)', borderLeft: '3px solid var(--accent-red)', color: 'var(--text-primary)', fontSize: '13px', marginBottom: '16px', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Lock size={16} style={{ color: 'var(--accent-red)', flexShrink: 0 }} />
-              {error}
+              {googleError}
             </div>
           )}
 
-          <form onSubmit={handleEmailSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '16px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', padding: '4px', borderRadius: '10px', background: 'rgba(255,255,255,0.04)' }}>
-              {['login', 'register'].map(tab => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => { setMode(tab); setError(''); }}
-                  style={{
-                    padding: '7px',
-                    borderRadius: '8px',
-                    border: 'none',
-                    cursor: 'pointer',
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    background: mode === tab ? 'var(--nav-active-bg)' : 'transparent',
-                    color: mode === tab ? 'var(--accent-blue)' : 'var(--text-secondary)',
-                  }}
-                >
-                  {tab === 'login' ? 'Sign In' : 'Register'}
-                </button>
-              ))}
-            </div>
-            {mode === 'register' && (
-              <input type="text" placeholder="Full Name (min 3 chars)" value={name} onChange={e => setName(e.target.value)} className="glass-input" style={{ width: '100%', padding: '10px 14px', fontSize: '13px' }} />
-            )}
-            <input type="email" placeholder="Email address" value={email} onChange={e => setEmail(e.target.value)} className="glass-input" style={{ width: '100%', padding: '10px 14px', fontSize: '13px' }} />
-            <input type="password" placeholder={mode === 'register' ? 'Password (min 8 chars)' : 'Password'} value={password} onChange={e => setPassword(e.target.value)} className="glass-input" style={{ width: '100%', padding: '10px 14px', fontSize: '13px' }} />
-            <button type="submit" disabled={submitting} className="primary-btn" style={{ width: '100%', padding: '12px', fontSize: '13px', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-              {submitting && <Loader2 size={15} className="spinning" />}
-              {mode === 'login' ? 'Sign In with Email' : 'Create Account'}
-            </button>
-          </form>
+          <div style={{ marginBottom: '16px' }}>
+            <EmailAuthForm
+              compact
+              submitLabels={{ login: 'Sign In with Email', register: 'Create Account' }}
+              onSuccess={(mode) => {
+                addToast(mode === 'register' ? 'Account created securely' : 'Signed in securely', 'success');
+                closeLoginModal();
+              }}
+            />
+          </div>
 
           {hasGoogleClientId && (
             <>
@@ -159,10 +100,10 @@ export default function LoginModal() {
                 <span style={{ fontSize: '11px', color: 'var(--text-tertiary)', fontWeight: 700 }}>OR</span>
                 <div style={{ flex: 1, height: '1px', background: 'var(--divider)' }} />
               </div>
-              <GoogleLoginBtn loginGoogle={loginGoogle} onSuccess={() => { addToast('Signed in securely', 'success'); closeLoginModal(); }} onError={setError} />
+              <GoogleLoginBtn loginGoogle={loginGoogle} onSuccess={() => { addToast('Signed in securely', 'success'); closeLoginModal(); }} onError={setGoogleError} />
             </>
           )}
-          
+
           <div style={{ marginTop: '24px', textAlign: 'center' }}>
             <p style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
               Authenticated session required for emergency tanker dispatch.
@@ -188,10 +129,10 @@ function GoogleLoginBtn({ loginGoogle, onSuccess, onError }) {
   });
 
   return (
-    <button 
-      onClick={() => googleLogin()} 
-      style={{ width: '100%', padding: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', fontSize: '15px', fontWeight: 600, borderRadius: '12px', border: 'var(--glass-border)', background: 'var(--glass-bg)', color: 'var(--text-primary)', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }} 
-      onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--nav-hover-bg)'; e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 24px rgba(0,0,0,0.2)'; }} 
+    <button
+      onClick={() => googleLogin()}
+      style={{ width: '100%', padding: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', fontSize: '15px', fontWeight: 600, borderRadius: '12px', border: 'var(--glass-border)', background: 'var(--glass-bg)', color: 'var(--text-primary)', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
+      onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--nav-hover-bg)'; e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 24px rgba(0,0,0,0.2)'; }}
       onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--glass-bg)'; e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = '0 4px 12px rgba(0,0,0,0.1)'; }}
     >
       <div style={{ background: '#fff', padding: '4px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

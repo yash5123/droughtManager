@@ -1137,6 +1137,23 @@ body {
     border-radius: 24px 24px 0 0 !important;
     z-index: 1000 !important;
   }
+
+  /* ---- Login page responsive stacking ---- */
+  .login-container {
+    flex-direction: column !important;
+    min-height: auto !important;
+  }
+
+  .login-brand-panel {
+    padding: 24px 16px !important;
+  }
+
+  .login-form-panel {
+    width: 100% !important;
+    border-left: none !important;
+    border-top: 1px solid var(--divider) !important;
+    padding: 24px 16px !important;
+  }
 }
 
 /* Hamburger hidden on desktop */

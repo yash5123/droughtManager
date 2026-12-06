@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Shield, BarChart3, Globe, Terminal, AlertTriangle, Loader2 } from 'lucide-react';
+import { Shield, BarChart3, Globe, Terminal, AlertTriangle } from 'lucide-react';
 import { useGoogleLogin } from '@react-oauth/google';
 
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
 import { useCountUp } from '../hooks/useCountUp.js';
+import EmailAuthForm from '../components/ui/EmailAuthForm.jsx';
 
 function AnimatedStat({ value, label, suffix = '' }) {
   const v = useCountUp(value, 2000);
@@ -21,6 +22,7 @@ function AnimatedStat({ value, label, suffix = '' }) {
 
 export default function Login() {
   const { user } = useAuth();
+  const { addToast } = useToast();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -32,13 +34,13 @@ export default function Login() {
   const hasGoogleClientId = !!(import.meta.env.VITE_GOOGLE_CLIENT_ID);
 
   return (
-    <div className="login-container" style={{ display: 'flex', minHeight: '100vh', background: 'var(--app-bg)' }}>
+    <div className="login-container" style={{ display: 'flex', minHeight: '100%', background: 'var(--app-bg)', position: 'relative' }}>
       {/* Background Matrix/Grid effect */}
       <div style={{ position: 'absolute', inset: 0, opacity: 0.1, backgroundImage: 'radial-gradient(var(--accent-blue) 1px, transparent 1px)', backgroundSize: '40px 40px', pointerEvents: 'none' }}></div>
       <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(circle at 50% 0%, rgba(59,130,246,0.1) 0%, transparent 70%)', pointerEvents: 'none' }} />
       
       {/* Left: Branded Panel */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '64px', position: 'relative', zIndex: 1 }}>
+      <div className="login-brand-panel" style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '64px', position: 'relative', zIndex: 1 }}>
         
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-tertiary)', fontSize: '12px', fontWeight: 600, letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '40px' }}>
           <Terminal size={16} style={{ color: 'var(--accent-cyan)' }} /> Secure Command Link
@@ -71,7 +73,7 @@ export default function Login() {
       </div>
 
       {/* Right: Auth Form */}
-      <div style={{ width: '450px', background: 'rgba(10,10,10,0.8)', backdropFilter: 'blur(20px)', borderLeft: '1px solid rgba(255,255,255,0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px', position: 'relative', zIndex: 1 }}>
+      <div className="login-form-panel" style={{ width: '450px', maxWidth: '100%', background: 'var(--glass-bg-bright)', backdropFilter: 'blur(20px)', borderLeft: '1px solid var(--divider)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px', position: 'relative', zIndex: 1 }}>
         <div style={{ width: '100%' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '40px', justifyContent: 'center' }}>
             <Terminal size={32} style={{ color: 'var(--accent-blue)' }} />
@@ -88,7 +90,12 @@ export default function Login() {
               Sign in with Email/Password or Google for dispatch access
             </p>
 
-            <EmailPasswordForm />
+            <EmailAuthForm
+              onSuccess={(mode) => {
+                addToast(mode === 'register' ? 'Account created & signed in' : 'Access Granted', 'success');
+                navigate('/');
+              }}
+            />
 
             {hasGoogleClientId && (
               <>
@@ -104,114 +111,6 @@ export default function Login() {
         </div>
       </div>
     </div>
-  );
-}
-
-function EmailPasswordForm() {
-  const { loginEmail, registerEmail } = useAuth();
-  const { addToast } = useToast();
-  const navigate = useNavigate();
-  const [mode, setMode] = useState('login');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError('');
-    if (mode === 'register' && name.trim().length < 3) {
-      setError('Name must be at least 3 characters');
-      return;
-    }
-    if (!email.trim()) {
-      setError('Email is required');
-      return;
-    }
-    if (password.length < (mode === 'register' ? 8 : 1)) {
-      setError(mode === 'register' ? 'Password must be at least 8 characters' : 'Password is required');
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      if (mode === 'register') {
-        await registerEmail(name.trim(), email.trim(), password);
-        addToast('Account created & signed in', 'success');
-      } else {
-        await loginEmail(email.trim(), password);
-        addToast('Access Granted', 'success');
-      }
-      navigate('/');
-    } catch (err) {
-      setError(err.response?.data?.errors?.[0]?.msg || err.response?.data?.error || 'Authentication failed');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', padding: '4px', borderRadius: '10px', background: 'rgba(255,255,255,0.04)', marginBottom: '4px' }}>
-        {['login', 'register'].map(tab => (
-          <button
-            key={tab}
-            type="button"
-            onClick={() => { setMode(tab); setError(''); }}
-            style={{
-              padding: '8px',
-              borderRadius: '8px',
-              border: 'none',
-              cursor: 'pointer',
-              fontSize: '12px',
-              fontWeight: 700,
-              background: mode === tab ? 'var(--nav-active-bg)' : 'transparent',
-              color: mode === tab ? 'var(--accent-blue)' : 'var(--text-secondary)',
-            }}
-          >
-            {tab === 'login' ? 'Sign In' : 'Register'}
-          </button>
-        ))}
-      </div>
-
-      {error && (
-        <div style={{ padding: '10px 12px', background: 'var(--risk-extreme-tint)', borderLeft: '3px solid var(--accent-red)', color: 'var(--text-primary)', fontSize: '12px', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <AlertTriangle size={14} style={{ color: 'var(--accent-red)', flexShrink: 0 }} /> {error}
-        </div>
-      )}
-
-      {mode === 'register' && (
-        <input
-          type="text"
-          placeholder="Full Name (min 3 chars)"
-          value={name}
-          onChange={e => setName(e.target.value)}
-          className="glass-input"
-          style={{ width: '100%', padding: '11px 14px', fontSize: '13px' }}
-        />
-      )}
-      <input
-        type="email"
-        placeholder="Email address"
-        value={email}
-        onChange={e => setEmail(e.target.value)}
-        className="glass-input"
-        style={{ width: '100%', padding: '11px 14px', fontSize: '13px' }}
-      />
-      <input
-        type="password"
-        placeholder={mode === 'register' ? 'Password (min 8 chars)' : 'Password'}
-        value={password}
-        onChange={e => setPassword(e.target.value)}
-        className="glass-input"
-        style={{ width: '100%', padding: '11px 14px', fontSize: '13px' }}
-      />
-      <button type="submit" disabled={submitting} className="primary-btn" style={{ width: '100%', padding: '12px', fontSize: '13px', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-        {submitting && <Loader2 size={15} className="spinning" />}
-        {mode === 'login' ? 'Sign In with Email' : 'Create Operator Account'}
-      </button>
-    </form>
   );
 }
 
