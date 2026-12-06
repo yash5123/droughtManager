@@ -128,7 +128,7 @@ At the heart of AqvaSense is a proprietary scientific instrument: the **Composit
 - **Spatial Command Center**: Full-screen interactive map with severity-colored, risk-scaled circle markers and a live RainViewer weather radar overlay.
 - **Top Priority Toggles**: Quickly filter for 10, 25, 50, 100, or all monitored districts.
 - **Geospatial KPI Tiles**: Real-time stats on districts monitored, extreme risk count, average risk score, and active tankers.
-- **Auto-Sync**: Dashboard refreshes stale data in the background when you refocus your browser tab.
+- **Smart Polling**: Automatically checks for fresh telemetry on a 5-minute interval (30s while stale/updating) with manual refresh in the top bar.
 
 ### 🌧️ Rainfall & Groundwater Analysis
 - **Time-Travel Charts**: View 7, 30, or 90 days of trends overlayed against the historical monthly baseline.
@@ -191,7 +191,7 @@ At the heart of AqvaSense is a proprietary scientific instrument: the **Composit
 | ![Express](https://img.shields.io/badge/Express_5-000000?style=for-the-badge&logo=express&logoColor=white) | Robust backend routing for authentication and data telemetry. |
 | ![Leaflet](https://img.shields.io/badge/Leaflet-199900?style=for-the-badge&logo=leaflet&logoColor=white) | Manages the geospatial visualization layer with severity-scaled circle markers and RainViewer live radar overlays. |
 | ![Recharts](https://img.shields.io/badge/Recharts-FF69B4?style=for-the-badge&logo=chart.js&logoColor=white) | Renders all interactive time-series and distribution charts. |
-| ![TanStack Query](https://img.shields.io/badge/TanStack_Query-FF4154?style=for-the-badge&logo=react-query&logoColor=white) | Handles server-state synchronization with background refreshing. |
+| ![TanStack Query](https://img.shields.io/badge/TanStack_Query-FF4154?style=for-the-badge&logo=react-query&logoColor=white) | Handles server-state caching and periodic background polling. |
 
 <img src="https://raw.githubusercontent.com/andreasbm/readme/master/assets/lines/rainbow.png" />
 
