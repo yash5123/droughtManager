@@ -9,6 +9,7 @@ const tankerSchema = new mongoose.Schema({
   dispatchDate: { type: Date, required: true },
   estimatedArrival: { type: Date },
   status: { type: String, enum: ['Pending', 'Enroute', 'Delivered', 'Maintenance'], default: 'Pending' },
+  priority: { type: String, enum: ['Low', 'Normal', 'High', 'Critical'], default: 'Normal' },
   capacityLiters: { type: Number, required: true },
 }, { timestamps: true });
 

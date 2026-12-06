@@ -14,7 +14,7 @@ export default function RiskDetailSidebar({
         <div className="glass-card" style={{ padding: '32px' }}>
           <div style={{ marginBottom: '24px' }}>
             <h3 className="section-header" style={{ fontSize: '20px' }}>{selectedVillage.name}</h3>
-            <p className="caption-text" style={{ color: 'var(--text-tertiary)' }}>{selectedVillage.state.toUpperCase()} • {selectedVillage.district.toUpperCase()}</p>
+            <p className="caption-text" style={{ color: 'var(--text-tertiary)' }}>{(selectedVillage.state || '').toUpperCase()}{selectedVillage.district ? ` • ${selectedVillage.district.toUpperCase()}` : ''}</p>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '180px', position: 'relative' }}>
@@ -135,7 +135,7 @@ export default function RiskDetailSidebar({
                             </span>
                             {audit.demandLitersPerDay != null && (
                               <span style={{ fontSize: '10px', color: '#8b5cf6', fontWeight: 700 }}>
-                                • {(audit.demandLitersPerDay / 1000).toFixed(0)}k L/day gap
+                                • {(audit.demandLitersPerDay / 1000).toFixed(0)}k L/day demand
                               </span>
                             )}
                           </div>
@@ -154,6 +154,12 @@ export default function RiskDetailSidebar({
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
                         <span style={{ color: 'var(--text-secondary)' }}>Raw Weighted Sum</span>
                         <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>= {(audit.rawComposite ?? 0).toFixed(3)}</span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
+                        <span style={{ color: 'var(--text-secondary)' }}>TAM (7-Day Trend)</span>
+                        <span style={{ fontWeight: 600, color: (audit.tamAdjustment ?? 0) > 0 ? 'var(--accent-red)' : (audit.tamAdjustment ?? 0) < 0 ? 'var(--accent-green)' : 'var(--text-secondary)' }}>
+                          {(audit.tamAdjustment ?? 0) >= 0 ? '+' : ''}{(audit.tamAdjustment ?? 0).toFixed(1)} pts
+                        </span>
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 700 }}>
                         <span style={{ color: 'var(--text-primary)' }}>Adjusted Composite</span>

@@ -38,6 +38,7 @@
 
   /* Typography */
   --font-family: 'Inter', sans-serif;
+  --font-body: 'Inter', sans-serif;
   --font-base: 14px;
 
   /* Transitions */
@@ -48,8 +49,14 @@
 /* Dark Mode Tokens (Default) */
 :root[data-theme="dark"] {
   --bg-gradient: linear-gradient(135deg, #070d1f 0%, #0d1e42 100%);
+  --app-bg: var(--bg-gradient);
+  --bg-primary: transparent;
+  --bg-card: rgba(255, 255, 255, 0.04);
+  --card-bg: rgba(255, 255, 255, 0.04);
   --glass-bg: rgba(255, 255, 255, 0.04);
   --glass-border: 1px solid rgba(255, 255, 255, 0.09);
+  --border-color: rgba(255, 255, 255, 0.09);
+  --border-primary: rgba(255, 255, 255, 0.12);
   --glass-backdrop: blur(28px) saturate(200%) brightness(110%);
   --glass-shadow: 0 4px 6px rgba(0, 0, 0, 0.2), 0 12px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --glass-shadow-elevated: 0 8px 12px rgba(0, 0, 0, 0.3), 0 24px 64px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.12);
@@ -78,8 +85,14 @@
 /* Light Mode Tokens */
 :root[data-theme="light"] {
   --bg-gradient: linear-gradient(135deg, #f8faff 0%, #eef2ff 50%, #f1f5f9 100%);
+  --app-bg: var(--bg-gradient);
+  --bg-primary: transparent;
+  --bg-card: rgba(255, 255, 255, 0.72);
+  --card-bg: rgba(255, 255, 255, 0.72);
   --glass-bg: rgba(255, 255, 255, 0.72);
   --glass-border: 1px solid rgba(255, 255, 255, 0.95);
+  --border-color: rgba(15, 23, 42, 0.1);
+  --border-primary: rgba(15, 23, 42, 0.14);
   --glass-backdrop: blur(16px) saturate(160%) brightness(101%);
   --glass-shadow: 0 4px 6px rgba(0, 0, 0, 0.02), 0 10px 15px -3px rgba(0, 0, 0, 0.03), 0 4px 6px -4px rgba(0, 0, 0, 0.03);
   --glass-shadow-elevated: 0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 20px 25px -5px rgba(0, 0, 0, 0.05);
@@ -159,15 +172,6 @@ body {
   animation: fadeIn 0.4s ease-out;
 }
 
-.glass-header {
-  background: var(--glass-bg);
-  border: var(--glass-border);
-  backdrop-filter: var(--glass-backdrop);
-  padding: 24px;
-  border-radius: 24px;
-  box-shadow: var(--glass-shadow);
-}
-
 .header-icon-container {
   width: 60px;
   height: 60px;
@@ -242,19 +246,6 @@ body {
   -webkit-backdrop-filter: var(--glass-backdrop);
   box-shadow: var(--glass-shadow);
   transition: var(--transition-default);
-}
-
-.calculator-detail-panel {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 450px;
-  border-left: var(--glass-border);
-  display: flex;
-  flex-direction: column;
-  z-index: 10;
-  background: var(--glass-bg-bright);
 }
 
 
@@ -393,8 +384,14 @@ body {
   }
 }
 
-.live-pulse {
-  animation: pulse-dot 2s infinite;
+@keyframes scan {
+  0% {
+    top: 0%;
+  }
+
+  100% {
+    top: 100%;
+  }
 }
 
 /* Map specific glow */
@@ -472,17 +469,6 @@ body {
   height: 1px;
   background-color: var(--divider);
   margin: 0 16px;
-}
-
-.sidebar-toggle {
-  position: absolute;
-  right: -12px;
-  top: 18px;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  padding: 0;
-  z-index: 60;
 }
 
 .sidebar-nav {
@@ -616,39 +602,6 @@ body {
   width: 100%;
 }
 
-.theme-toggle-container {
-  display: flex;
-  justify-content: center;
-}
-
-.theme-toggle-btn {
-  display: flex;
-  align-items: center;
-  padding: 4px;
-  gap: 4px;
-  cursor: pointer;
-  width: 56px;
-  height: 32px;
-  position: relative;
-}
-
-.theme-icon {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-tertiary);
-  transition: var(--transition-default);
-  z-index: 2;
-}
-
-.theme-icon.active {
-  background: var(--nav-active-bg);
-  color: var(--accent-blue);
-}
-
 /* TopBar Specifics */
 .topbar {
   display: flex;
@@ -759,10 +712,6 @@ body {
   box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.5), 0 0 20px rgba(59, 130, 246, 0.1);
 }
 
-.live-pulse {
-  animation: live-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
 @keyframes live-pulse {
 
   0%,
@@ -803,10 +752,6 @@ body {
   animation: pulse-tactical 2s infinite;
 }
 
-.tactical-feed-item {
-  animation: slideInRight 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
 @keyframes slideInRight {
   from {
     transform: translateX(20px);
@@ -831,19 +776,6 @@ body {
   box-shadow: 0 0 15px rgba(245, 158, 11, 0.3);
 }
 
-.status-bar-bg {
-  height: 6px;
-  background: var(--divider);
-  border-radius: 3px;
-  overflow: hidden;
-  position: relative;
-}
-
-.status-bar-fill {
-  height: 100%;
-  transition: width 1s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
 .dropdown-item:hover {
   background: var(--nav-hover-bg) !important;
 }
@@ -864,14 +796,12 @@ body {
   }
 
   /* --- App shell --- */
-  .app-shell,
   .app-root {
     flex-direction: column !important;
     height: 100dvh !important;
   }
 
   /* --- Main content area takes full width when sidebar hidden --- */
-  .main-content,
   .app-main {
     margin-left: 0 !important;
     width: 100% !important;
@@ -935,20 +865,6 @@ body {
     background: rgba(255, 255, 255, 0.1);
   }
 
-  /* --- Calculator Detail Panel Mobile --- */
-  .calculator-detail-panel {
-    position: fixed !important;
-    bottom: 0 !important;
-    right: 0 !important;
-    left: 0 !important;
-    top: auto !important;
-    width: 100% !important;
-    height: 80vh !important;
-    border-left: none !important;
-    border-top: var(--glass-border);
-    border-radius: 16px 16px 0 0 !important;
-  }
-
   /* --- TopBar mobile adjustments --- */
   .topbar {
     padding: 0 12px !important;
@@ -964,25 +880,21 @@ body {
   }
 
   /* --- Page wrapper scroll --- */
-  .page-content,
   .app-content {
     padding: 12px !important;
     overflow-y: auto !important;
-    height: auto !important;
-    min-height: calc(100vh - 56px) !important;
+    height: calc(100dvh - 56px) !important;
+    min-height: 0 !important;
   }
 
   /* ---- KPI / Stat card grids (4-col → 2x2) ---- */
-  .kpi-grid,
-  .stats-grid {
+  .kpi-grid {
     grid-template-columns: repeat(2, 1fr) !important;
     gap: 10px !important;
   }
 
   /* ---- Split panel layouts → stack vertically ---- */
-  .split-panel,
-  .panel-layout,
-  .analysis-layout {
+  .split-panel {
     flex-direction: column !important;
     height: auto !important;
     gap: 24px !important;
@@ -1016,8 +928,7 @@ body {
   }
 
   /* ---- Chart/detail panel → full width ---- */
-  .chart-panel,
-  .detail-panel-right {
+  .chart-panel {
     width: 100% !important;
     min-width: 0 !important;
     flex: none !important;
@@ -1057,8 +968,7 @@ body {
 
   /* ---- Filter button rows → horizontal scroll ---- */
   .filter-row,
-  .filter-toolbar,
-  .tab-row {
+  .filter-toolbar {
     overflow-x: auto !important;
     flex-wrap: wrap !important;
     /* Wrap elements to prevent overlap */
@@ -1069,14 +979,12 @@ body {
   }
 
   .filter-row::-webkit-scrollbar,
-  .filter-toolbar::-webkit-scrollbar,
-  .tab-row::-webkit-scrollbar {
+  .filter-toolbar::-webkit-scrollbar {
     display: none !important;
   }
 
   .filter-row button,
-  .filter-toolbar button,
-  .tab-row button {
+  .filter-toolbar button {
     flex-shrink: 0 !important;
     white-space: nowrap !important;
     min-height: 36px !important;
@@ -1084,7 +992,6 @@ body {
   }
 
   /* ---- Forecast cards grid (Prediction page) → 1 col ---- */
-  .forecast-grid,
   .prediction-grid {
     grid-template-columns: 1fr !important;
     gap: 12px !important;
@@ -1117,7 +1024,8 @@ body {
 
   /* ---- Tanker Dispatch → stack panels ---- */
   .tanker-layout {
-    flex-direction: column !important;
+    grid-template-columns: 1fr !important;
+    height: auto !important;
     gap: 12px !important;
   }
 
@@ -1159,7 +1067,6 @@ body {
   }
 
   /* ---- Section headers - reduce font size ---- */
-  .section-title,
   h1,
   h2 {
     font-size: clamp(18px, 5vw, 28px) !important;
@@ -1171,15 +1078,7 @@ body {
     box-sizing: border-box !important;
   }
 
-  /* ---- Confirm delivery button (Tankers) ---- */
-  .confirm-delivery-btn {
-    width: 100% !important;
-    padding: 16px !important;
-    font-size: 16px !important;
-  }
-
   /* ---- Safe area for iPhones with home indicator ---- */
-  .page-content,
   .app-content {
     padding-bottom: calc(12px + env(safe-area-inset-bottom)) !important;
   }
@@ -1226,7 +1125,7 @@ body {
   }
 
   /* ---- Map detail sidebar ---- */
-  .detail-sidebar {
+  .map-detail-sidebar {
     position: fixed !important;
     bottom: 0 !important;
     left: 0 !important;
@@ -1234,26 +1133,9 @@ body {
     top: auto !important;
     width: 100% !important;
     max-height: 60vh !important;
+    overflow-y: auto !important;
     border-radius: 24px 24px 0 0 !important;
     z-index: 1000 !important;
-  }
-
-  /* ---- Calculator detail sidebar as Bottom Sheet ---- */
-  .calculator-detail-panel {
-    position: fixed !important;
-    bottom: 0 !important;
-    left: 0 !important;
-    right: 0 !important;
-    top: auto !important;
-    width: 100% !important;
-    height: 60vh !important;
-    max-height: 60vh !important;
-    border-radius: 24px 24px 0 0 !important;
-    z-index: 950 !important;
-    box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.3) !important;
-    border: none !important;
-    border-top: 1px solid rgba(255, 255, 255, 0.1) !important;
-    background: var(--table-header-bg) !important;
   }
 }
 

@@ -23,12 +23,6 @@ async function run() {
 
     console.log(`✓ Found ${villages.length} geocoded districts to audit.`);
 
-    const totalPopResult = await Village.aggregate([
-      { $group: { _id: null, avg: { $avg: '$population' } } }
-    ]);
-    const avgPopulation = totalPopResult[0]?.avg || 500000;
-    console.log(`✓ National Avg Population: ${Math.round(avgPopulation).toLocaleString()}`);
-
     let count = 0;
     let errors = 0;
 
@@ -37,19 +31,36 @@ async function run() {
     for (const village of villages) {
       try {
         const weather = await getArchiveWeather(village._id, village.lat, village.lon);
-        const result = await computeRiskScore(village, weather, avgPopulation);
+        const result = await computeRiskScore(village, weather);
 
-        await DroughtRisk.updateOne(
-          { village: village._id },
-          { 
-            $set: { 
-              metricsSnapshot: {
-                ...result.metricsSnapshot,
-                ...result.metricsSnapshotAdditions
+        const latestRisk = await DroughtRisk.findOne({ village: village._id })
+          .sort({ date: -1 })
+          .select('_id')
+          .lean();
+
+        if (latestRisk) {
+          await DroughtRisk.updateOne(
+            { _id: latestRisk._id },
+            {
+              $set: {
+                riskScore: result.riskScore,
+                riskLevel: result.riskLevel,
+                rainfallDeficit: result.rainfallDeficit,
+                soilMoistureDepletion: result.soilMoistureDepletion,
+                populationDemandGap: result.populationDemandGap,
+                totalPrecipitation30d_mm: weather.totalPrecipitation30d_mm ?? 0,
+                avgSoilMoisturePct: weather.avgSoilMoistureFrac != null
+                  ? Math.round(weather.avgSoilMoistureFrac * 1000) / 10
+                  : 0,
+                precipitationArray: weather.daily?.precipitation_sum || [],
+                metricsSnapshot: {
+                  ...result.metricsSnapshot,
+                  ...result.metricsSnapshotAdditions
+                }
               }
             }
-          }
-        );
+          );
+        }
         
         count++;
         if (count % 50 === 0 || count === villages.length) {

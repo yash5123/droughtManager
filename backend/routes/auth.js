@@ -16,8 +16,8 @@ const authLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-const setTokenCookie = (res, userId) => {
-  const token = jwt.sign({ id: userId }, process.env.JWT_SECRET, { expiresIn: '7d' });
+const setTokenCookie = (res, user) => {
+  const token = jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '7d' });
   const isProd = process.env.NODE_ENV === 'production';
   res.cookie('token', token, {
     httpOnly: true,
@@ -27,6 +27,13 @@ const setTokenCookie = (res, userId) => {
   });
   return token; // Also returned so it can be sent in response body for Safari/iOS fallback
 };
+
+const formatUser = (user) => ({
+  id: user._id,
+  name: user.name,
+  email: user.email,
+  role: user.role,
+});
 
 const handleValidation = (req, res) => {
   const errors = validationResult(req);
@@ -56,8 +63,8 @@ router.post('/register', authLimiter, [
     const newUser = new User({ name, email, password });
     const savedUser = await newUser.save();
 
-    const token = setTokenCookie(res, savedUser._id);
-    res.status(201).json({ token, user: { id: savedUser._id, name: savedUser.name, email: savedUser.email } });
+    const token = setTokenCookie(res, savedUser);
+    res.status(201).json({ token, user: formatUser(savedUser) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -84,8 +91,8 @@ router.post('/login', authLimiter, [
       return res.status(400).json({ error: 'Invalid credentials' });
     }
 
-    const token = setTokenCookie(res, user._id);
-    res.json({ token, user: { id: user._id, name: user.name, email: user.email } });
+    const token = setTokenCookie(res, user);
+    res.json({ token, user: formatUser(user) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -108,20 +115,24 @@ router.post('/google', authLimiter, async (req, res) => {
       return res.status(401).json({ error: 'Invalid or expired Google access token' });
     }
 
-    const { email, name, sub: googleId } = await googleRes.json();
+    const { email, email_verified, name, sub: googleId } = await googleRes.json();
+
+    if (!email || email_verified !== true) {
+      return res.status(401).json({ error: 'Verified Google email is required' });
+    }
 
     let user = await User.findOne({ email });
 
     if (!user) {
-      user = new User({ name, email, googleId });
+      user = new User({ name: name || email.split('@')[0], email, googleId });
       await user.save();
     } else if (!user.googleId) {
       user.googleId = googleId;
       await user.save();
     }
 
-    const token = setTokenCookie(res, user._id);
-    res.json({ token, user: { id: user._id, name: user.name, email: user.email } });
+    const token = setTokenCookie(res, user);
+    res.json({ token, user: formatUser(user) });
   } catch (err) {
     console.error('Google Auth Error:', err);
     res.status(500).json({ error: err.message });
@@ -133,7 +144,7 @@ router.get('/me', authMiddleware, async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select('-password');
     if (!user) return res.status(404).json({ error: 'User not found' });
-    res.json({ user: { id: user._id, name: user.name, email: user.email } });
+    res.json({ user: formatUser(user) });
   } catch (err) {
     res.status(500).json({ error: 'Server error' });
   }

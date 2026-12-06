@@ -56,6 +56,10 @@ export default function TopBar({ onHamburgerClick }) {
   const handleRefresh = async () => {
     refresh();
     if (dataSource === 'stale') {
+      if (!user) {
+        addToast('Refreshed cached telemetry. Sign in to trigger a manual background update.', 'info');
+        return;
+      }
       try {
         await api.post('/weather/trigger-daily-job');
         addToast('Daily update job triggered. This may take a few minutes.', 'info');

@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
-import { useRankedVillages } from '../hooks/useRiskData.js';
-import api from '../services/api.js';
+import { useRankedVillages, useSeedingStatus } from '../hooks/useRiskData.js';
+import { fetchVillageDetail } from '../services/weatherService.js';
 import { getRiskLevel } from '../utils/riskLevels.js';
 import { exportToCSV } from '../utils/csv.js';
 import { 
@@ -15,8 +15,16 @@ import RiskDetailSidebar from './risk-calculator/RiskDetailSidebar.jsx';
 
 export default function RiskCalculator() {
   const { data: rankedData } = useRankedVillages(1000);
+  const { data: seedingStatus } = useSeedingStatus();
   
   const allVillages = useMemo(() => rankedData?.data || [], [rankedData]);
+
+  let dataSource = 'pending';
+  if (seedingStatus?.inProgress) dataSource = 'seeding';
+  else if (seedingStatus?.dailyJob?.running) dataSource = 'updating';
+  else if (allVillages.length > 0) dataSource = rankedData?.meta?.isStale ? 'stale' : 'backend';
+  else if (seedingStatus?.phase === 'complete' && allVillages.length === 0) dataSource = 'stale';
+  else if (seedingStatus) dataSource = 'seeding';
   
   // Local state for UI
   const [searchTerm, setSearchTerm] = useState('');
@@ -39,16 +47,18 @@ export default function RiskCalculator() {
 
   useEffect(() => {
     if (!effectiveVillageId) return;
+    let cancelled = false;
 
-    api.get(`/villages/${effectiveVillageId}/detail`)
-      .then(res => {
-        setDetailState({ villageId: effectiveVillageId, data: res.data });
+    fetchVillageDetail(effectiveVillageId)
+      .then(data => {
+        if (!cancelled) setDetailState({ villageId: effectiveVillageId, data });
       })
       .catch(err => {
         console.error('Detail fetch failed:', err);
-        setDetailState({ villageId: effectiveVillageId, data: null });
+        if (!cancelled) setDetailState({ villageId: effectiveVillageId, data: null });
       });
 
+    return () => { cancelled = true; };
   }, [effectiveVillageId]);
 
 
@@ -95,7 +105,7 @@ export default function RiskCalculator() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', animation: 'fadeIn 0.5s ease-out' }}>
-      <DataSourceBanner dataSource={allVillages.length > 0 ? 'backend' : 'pending'} />
+      <DataSourceBanner dataSource={dataSource} />
 
       <style>{`
         .risk-table { width: 100%; border-collapse: collapse; }
@@ -120,7 +130,7 @@ export default function RiskCalculator() {
         </div>
         <div className="header-text">
           <h1 className="header-title">Risk Logic & Transparency</h1>
-          <p className="header-subtitle">A comprehensive audit of all {allVillages.length || 732} districts using our 4-pillar non-linear composite scoring engine.</p>
+          <p className="header-subtitle">A comprehensive audit of all {allVillages.length || 732} districts using our 5-pillar non-linear composite scoring engine.</p>
         </div>
       </div>
 

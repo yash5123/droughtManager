@@ -4,7 +4,7 @@
   <h1>🌊 AqvaSense</h1>
   <p><i>Monitoring every drop. Protecting every life.</i></p>
 
-  [![Typing SVG](https://readme-typing-svg.demolab.com?font=Fira+Code&pause=1000&color=00b4d8&center=true&width=700&lines=Real-Time+Drought+Intelligence+for+732+Indian+Districts;5-Pillar+Non-Linear+Composite+Risk+Scoring;30+Years+of+Climate+Data+as+Baseline;Live+Tanker+Dispatch+%26+Fleet+Management;Built+to+Save+Lives+During+Water+Crises)](https://git.io/typing-svg)
+  [![Typing SVG](https://readme-typing-svg.demolab.com?font=Fira+Code&pause=1000&color=00b4d8&center=true&width=700&lines=Real-Time+Drought+Intelligence+for+732+Indian+Districts;5-Pillar+Non-Linear+Composite+Risk+Scoring;11+Years+of+Climate+Data+as+Baseline;Live+Tanker+Dispatch+%26+Fleet+Management;Built+to+Save+Lives+During+Water+Crises)](https://git.io/typing-svg)
 
   <br />
 
@@ -69,17 +69,17 @@ Explore the live platform and see the data in action:
 1.  **🕛 02:00 UTC**: The system triggers a CRON job via `node-cron`.
 2.  **🔄 Priority Queuing**: Extreme risk districts are queued first to ensure vital areas update regardless of API quotas.
 3.  **📡 Batch Fetching**: 15 hyper-efficient batch API calls to Open-Meteo replace 732 individual requests (a 97.9% reduction).
-4.  **🧮 5-Pillar Algorithm**: Raw precipitation, consecutive dry days, and soil moisture are compared against 30-year baselines.
-5.  **📉 Piecewise Compression**: Non-linear mapping scales raw data into a human-readable 0-100 severity index.
+4.  **🧮 5-Pillar Algorithm**: Raw precipitation, consecutive dry days, and soil moisture are compared against 11-year (2013–2023) baselines.
+5.  **📉 Piecewise Compression**: Non-linear mapping scales raw data into a human-readable 0-99.9 severity index.
 6.  **💾 Persistence**: Scores are cached in MongoDB Atlas for instant retrieval across all user sessions.
 7.  **🧪 Self-Healing**: If the server wakes up and data is stale, the pipeline triggers automatically.
 
 ### JOURNEY 2 - THE OPERATOR EXPERIENCE (Human)
-1.  **🗺️ Visualization**: Operator opens the **Spatial Risk Map** to see pulsing "hotspots" colored by severity.
-2.  **🔍 Deep Dive**: Clicks on a district to see **Rainfall & Groundwater Analysis** charts comparing current levels to 1993-2023 averages.
+1.  **🗺️ Visualization**: Operator opens the **Spatial Risk Map** to see severity-colored, risk-scaled district markers and live radar overlays.
+2.  **🔍 Deep Dive**: Clicks on a district to see **Rainfall & Groundwater Analysis** charts comparing current levels to 2013-2023 averages.
 3.  **🔢 Validation**: Opens the **Risk Calculator** to see the exact mathematical proof behind a district's score.
 4.  **🔮 Prediction**: Reviews the **16-day Hydrological Forecast** to anticipate incoming dry spells.
-5.  **🚛 Response**: If a zone hits "Extreme" (70+), the operator authenticates via Google and triggers a **Tanker Dispatch**.
+5.  **🚛 Response**: If a zone hits "Extreme" (70+), the operator authenticates via Email/Password or Google and triggers a **Tanker Dispatch**.
 
 <img src="https://raw.githubusercontent.com/andreasbm/readme/master/assets/lines/rainbow.png" />
 
@@ -99,7 +99,7 @@ At the heart of AqvaSense is a proprietary scientific instrument: the **Composit
 - 🟢 **Normal (0-24.9)**: Sufficient resource equilibrium.
 - 🟡 **Moderate (25-49.9)**: Early warnings; monitor soil moisture.
 - 🟠 **Severe (50-69.9)**: Significant deficit; irrigation restrictions advised.
-- 🔴 **Extreme (70-100)**: Emergency; immediate logistics deployment required.
+- 🔴 **Extreme (70-99.9)**: Emergency; immediate logistics deployment required.
 
 > [!TIP]
 > A score of exactly 100.0 is mathematically impossible by design. The piecewise compression function approaches the maximum asymptotically to ensure the most extreme case is always a fraction away from "saturation."
@@ -108,10 +108,10 @@ At the heart of AqvaSense is a proprietary scientific instrument: the **Composit
 
 ## 📡 How the Data Flows
 
-1.  **🗺️ Base Layer**: District boundaries ingested from a curated Indian administrative GeoJSON dataset.
+1.  **🗺️ Base Layer**: District list ingested from a curated Indian States & Districts JSON dataset.
 2.  **👥 Human Context**: Census 2011 population data fuzzy-matched per district name.
 3.  **📍 Geocoding**: Three-tier fallback strategy (Exact → State-level → Centroid) via OSM Nominatim API.
-4.  **🌦️ Historical Baseline**: 30 years of climate data (1993-2023) fetched to define "Normal" per month, per district.
+4.  **🌦️ Historical Baseline**: 11 years of climate data (2013-2023) fetched to define "Normal" per month, per district.
 5.  **🔄 Live Feed**: Daily precipitation and soil moisture (0-7cm layer) fetched nightly.
 6.  **⚡ API Efficiency**: Open-Meteo multi-location batching allows 732 districts to be updated in just 15 calls.
 7.  **💾 Intelligent Caching**: MongoDB collections with TTL (Time-To-Live) indexes manage data freshness automatically.
@@ -125,37 +125,34 @@ At the heart of AqvaSense is a proprietary scientific instrument: the **Composit
 ## ✨ Every Feature, Explained
 
 ### 🗺️ Live Monitoring
-- **Spatial Command Center**: Full-screen interactive map with severity-colored markers.
-- **Pulsing Nodes**: Extreme risk districts (70+) animate with a glow effect on the map.
-- **Top Priority Toggles**: Quickly filter for 10, 25, 50, or 100 highest-risk districts.
-- **Geospatial KPI Tiles**: Real-time stats on villages monitored and average risk scores.
-- **Auto-Sync**: Dashboard refreshes in the background the moment you focus your browser tab.
+- **Spatial Command Center**: Full-screen interactive map with severity-colored, risk-scaled circle markers and a live RainViewer weather radar overlay.
+- **Top Priority Toggles**: Quickly filter for 10, 25, 50, 100, or all monitored districts.
+- **Geospatial KPI Tiles**: Real-time stats on districts monitored, extreme risk count, average risk score, and active tankers.
+- **Auto-Sync**: Dashboard refreshes stale data in the background when you refocus your browser tab.
 
 ### 🌧️ Rainfall & Groundwater Analysis
-- **Time-Travel Charts**: View 7, 30, or 90 days of trends overlayed against a fixed 30-year historical baseline.
-- **Historical Reference**: A dashed reference line shows the "Climatologically Normal" level for the current month.
-- **Soil Health Zones**: Moisture charts include shaded "Health Bands" indicating when evaporation exceeds infiltration.
-- **Sparkline Indicators**: Mini-charts on district cards show immediate moisture trends.
-- **Trend Indicators**: Visual "Stable/Improving/Declining" icons driven by the TAM algorithm.
-- **CSV Export**: Export any district's raw historical and live data for external analysis.
+- **Time-Travel Charts**: View 7, 30, or 90 days of trends overlayed against the historical monthly baseline.
+- **Historical Reference**: A dashed reference line shows the "Climatologically Normal" daily level for the current month.
+- **Soil Health Zones**: Moisture charts include threshold reference lines (Critical, Low, Good).
+- **Trend Indicators**: Visual "Improving / Stable / Declining" indicators comparing early vs. recent window moisture averages.
+- **CSV Export**: Export district summary data for external analysis.
 
 ### 🔢 Risk Intelligence
 - **Composite Table**: A high-performance searchable grid of all 732 districts.
 - **Dynamic Search**: Filter instantly by district name or state.
 - **Demand Analysis**: A specialized column showing total daily water requirement (in Kiloliters).
-- **Sub-Component Expansion**: Expand any row to see individual RDI, CDD, SMA, and PPA scores.
-- **Calculation Proof**: Click any score to see the exact multiplication of weights and piecewise curves.
+- **Sub-Component Breakdown**: Inline RDI, CDD, SMA, and PPA progress bars on every row.
+- **Calculation Proof**: Click any row to see the exact multiplication of weights, TAM adjustment, and piecewise curves.
 - **Validation Check**: Live comparison between cached scores and real-time computation.
 
 ### 🔮 Predictive Modeling
-- **16-Day Forecast**: Composed charts showing precipitation bars vs. probability lines.
-- **Baseline Overlay**: Compare forecast rain against the historical monthly normal.
-- **Dry Spell Alerts**: Automatic detection of upcoming 5+ day zero-rainfall windows.
-- **Hydrological Outlook**: Forecasts trend direction (Worsening vs. Improving).
+- **16-Day Forecast**: Composed area charts showing precipitation (mm) vs. precipitation probability (%).
+- **Dry Spell Alerts**: Automatic classification of Extended Dry Periods, Extreme Dry Spells, and Low Rainfall Probability.
+- **Hydrological Outlook**: Forecasts short-term precipitation trend direction (`Improving` vs. `Stable`).
 
 ### 🚛 Operations & Dispatch
-- **Logistics Console**: Full lifecycle tracking for emergency water tankers.
-- **Fleet Telemetry**: Real-time status badges for "Dispatched," "En Route," and "Delivered."
+- **Logistics Console**: Full lifecycle tracking for emergency water tankers with interactive map plotting.
+- **Fleet Status Tracking**: Status badges for `Pending`, `Enroute`, `Delivered`, and `Maintenance` missions plus dispatch priority levels.
 - **Mission History**: Comprehensive logs of all past successful deliveries.
 - **Protected Ops**: Mission creation is restricted to authorized operators via secure JWT authentication.
 - **Auth Layers**: Support for both Email/Password and Google OAuth one-click login.
@@ -170,7 +167,7 @@ At the heart of AqvaSense is a proprietary scientific instrument: the **Composit
 | **State Emergency Management** | Identify which districts need state-level funding or tankers. |
 | **Agricultural Departments** | Track soil moisture trends to advise farmers on crop cycles. |
 | **Relief Coordination Teams** | Dispatch tankers to zones where demand exceeds supply. |
-| **Climate Researchers** | Analyze 30-year baseline anomalies for long-term trends. |
+| **Climate Researchers** | Analyze 11-year baseline anomalies for long-term trends. |
 | **Policy Makers** | Use supply vs. demand data to plan future reservoir infrastructure. |
 | **NGOs and Aid Organizations** | Identify critical zones for temporary relief camp setup. |
 | **Urban Planners** | Forecast seasonal water stress for rapidly growing cities. |
@@ -192,7 +189,7 @@ At the heart of AqvaSense is a proprietary scientific instrument: the **Composit
 | ![MongoDB](https://img.shields.io/badge/MongoDB-47A248?style=for-the-badge&logo=mongodb&logoColor=white) | Handles the high-density storage of 732 district profiles and time-series caches. |
 | ![Node.js](https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=node.js&logoColor=white) | Orchestrates the nightly CRON jobs and RESTful API layer. |
 | ![Express](https://img.shields.io/badge/Express_5-000000?style=for-the-badge&logo=express&logoColor=white) | Robust backend routing for authentication and data telemetry. |
-| ![Leaflet](https://img.shields.io/badge/Leaflet-199900?style=for-the-badge&logo=leaflet&logoColor=white) | Manages the geospatial visualization layer with custom marker clusters. |
+| ![Leaflet](https://img.shields.io/badge/Leaflet-199900?style=for-the-badge&logo=leaflet&logoColor=white) | Manages the geospatial visualization layer with severity-scaled circle markers and RainViewer live radar overlays. |
 | ![Recharts](https://img.shields.io/badge/Recharts-FF69B4?style=for-the-badge&logo=chart.js&logoColor=white) | Renders all interactive time-series and distribution charts. |
 | ![TanStack Query](https://img.shields.io/badge/TanStack_Query-FF4154?style=for-the-badge&logo=react-query&logoColor=white) | Handles server-state synchronization with background refreshing. |
 
@@ -205,7 +202,7 @@ At the heart of AqvaSense is a proprietary scientific instrument: the **Composit
     <tr>
       <td><b>732</b><br/>Districts Monitored</td>
       <td><b>480</b><br/>Active Telemetry Nodes</td>
-      <td><b>30 Years</b><br/>Historical Baseline</td>
+      <td><b>11 Years</b><br/>Historical Baseline</td>
     </tr>
     <tr>
       <td><b>97.9%</b><br/>API Call Reduction</td>
@@ -269,7 +266,7 @@ We ran a mathematical intervention. By replacing the logistic curve with a **han
 > The population pressure calculation uses the WHO's strict standard of **55 liters per person per day** as the baseline demand.
 
 > [!NOTE]
-> Over **8 million individual data points** were ingested from the Open-Meteo Archive API to build the 30-year monthly baselines.
+> Nearly **3 million daily precipitation records** (2013–2023) were ingested from the Open-Meteo Archive API to build the 11-year monthly baselines.
 
 <img src="https://raw.githubusercontent.com/andreasbm/readme/master/assets/lines/rainbow.png" />
 

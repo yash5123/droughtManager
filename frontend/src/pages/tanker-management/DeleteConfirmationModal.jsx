@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { AlertTriangle, Zap } from 'lucide-react';
 
 export default function DeleteConfirmationModal({
@@ -6,10 +7,20 @@ export default function DeleteConfirmationModal({
   confirmDelete,
   theme
 }) {
+  useEffect(() => {
+    if (!deleteId) return;
+    const handleEsc = (e) => { if (e.key === 'Escape') setDeleteId(null); };
+    document.addEventListener('keydown', handleEsc);
+    return () => document.removeEventListener('keydown', handleEsc);
+  }, [deleteId, setDeleteId]);
+
   if (!deleteId) return null;
 
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(2, 6, 23, 0.85)', backdropFilter: 'blur(16px)' }}>
+    <div
+      onClick={(e) => { if (e.target === e.currentTarget) setDeleteId(null); }}
+      style={{ position: 'fixed', inset: 0, zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(2, 6, 23, 0.85)', backdropFilter: 'blur(16px)', padding: '16px' }}
+    >
       {/* Scanning Line Effect */}
       <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none', opacity: 0.05 }}>
         <div style={{ width: '100%', height: '1px', background: 'var(--accent-red)', position: 'absolute', top: '0', left: 0, animation: 'scan 4s linear infinite' }} />

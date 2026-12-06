@@ -61,8 +61,8 @@ export default function TankerList({
                       <Icon size={18} />
                     </div>
                     <div>
-                      <div style={{ fontSize: '14px', fontWeight: 800, color: 'var(--text-primary)' }}>{t.tankerNumber}</div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>{t.village}</div>
+                      <div style={{ fontSize: '14px', fontWeight: 800, color: 'var(--text-primary)' }}>{t.tankerNumber || 'UNASSIGNED'}</div>
+                      <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>{t.villageName || (typeof t.village === 'object' ? t.village?.name : t.village) || 'Unknown'}</div>
                     </div>
                   </div>
                   <div style={{ textAlign: 'right' }}>

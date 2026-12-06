@@ -4,7 +4,7 @@ import { TrendingUp, AlertTriangle, CloudRain, Sun, Activity, Loader2, ArrowUpDo
 import { useRankedVillages, useSeedingStatus } from '../hooks/useRiskData.js';
 import DataSourceBanner from '../components/ui/DataSourceBanner.jsx';
 import RiskBadge from '../components/ui/RiskBadge.jsx';
-import { fetchForecast } from '../services/weatherService.js';
+import api from '../services/api.js';
 import { getRiskLevel } from '../utils/riskLevels.js';
 
 export default function FuturePrediction() {
@@ -56,6 +56,7 @@ export default function FuturePrediction() {
   else if (seedingStatus?.dailyJob?.running) dataSource = 'updating';
   else if (riskData.length > 0) dataSource = rankedData?.meta?.isStale ? 'stale' : 'backend';
   else if (seedingStatus?.phase === 'complete' && riskData.length === 0) dataSource = 'stale';
+  else if (seedingStatus) dataSource = 'seeding';
 
 
   const [forecasts, setForecasts] = useState({});
@@ -66,65 +67,73 @@ export default function FuturePrediction() {
 
   useEffect(() => {
     if (filteredVillages.length === 0) return;
-    
+
+    let cancelled = false;
     const load = async () => {
-      setLoadingForecasts(true);
       const currentForecasts = forecastsRef.current;
-      const results = await Promise.all(
-        filteredVillages.map(async (v) => {
-          // Skip if already loaded
-          if (currentForecasts[v._id]) return { id: v._id, data: currentForecasts[v._id] };
-          
-          try {
-            const { data } = await fetchForecast(v._id);
-            if (!data) return { id: v._id, data: null };
-            
-            const precipRaw = data?.daily?.precipitation_sum || data?.precipitationForecast || [];
-            const probRaw = data?.daily?.precipitation_probability_max || data?.probabilityForecast || [];
-            const timeRaw = data?.daily?.time || data?.forecastDates || Array.from({ length: precipRaw.length }, (_, i) => {
-              const d = new Date(Date.now() + i * 24 * 60 * 60 * 1000);
+      const missingVillages = filteredVillages.filter(v => v._id && !currentForecasts[v._id]);
+      if (missingVillages.length === 0) return;
+
+      setLoadingForecasts(true);
+      const villageById = new Map(missingVillages.map(v => [v._id, v]));
+
+      try {
+        // Fetch in chunks of 50 via bulk /villages/forecasts endpoint instead of N individual requests
+        for (let i = 0; i < missingVillages.length; i += 50) {
+          if (cancelled) break;
+          const chunk = missingVillages.slice(i, i + 50);
+          const idsParam = chunk.map(v => v._id).join(',');
+          const res = await api.get('/villages/forecasts', { params: { ids: idsParam } });
+          if (cancelled) break;
+
+          const items = res.data?.forecasts || [];
+          const chunkMap = {};
+          for (const item of items) {
+            const v = villageById.get(item.villageId) || item;
+            const precipRaw = item.precipitationForecast || [];
+            const probRaw = item.probabilityForecast || [];
+            const timeRaw = item.forecastDates || Array.from({ length: precipRaw.length }, (_, idx) => {
+              const d = new Date(Date.now() + idx * 24 * 60 * 60 * 1000);
               return d.toISOString().split('T')[0];
             });
 
-            const chartData = timeRaw.map((t, i) => ({
+            const chartData = timeRaw.map((t, idx) => ({
               date: t.slice(5),
-              precip: Math.round((precipRaw[i] || 0) * 10) / 10,
-              prob: probRaw[i] || 0,
-              tempMax: data?.daily?.temperature_2m_max?.[i] || 0,
+              precip: Math.round((precipRaw[idx] || 0) * 10) / 10,
+              prob: probRaw[idx] || 0,
             }));
 
             const totalPrecip = chartData.reduce((s, d) => s + d.precip, 0);
             const avgProb = chartData.reduce((s, d) => s + d.prob, 0) / (chartData.length || 1);
             const dryDays = chartData.filter(d => d.precip < 0.5).length;
-            const maxTemp = Math.max(...chartData.map(d => d.tempMax), 0);
             const trend = chartData.slice(8).reduce((s, d) => s + d.precip, 0) > chartData.slice(0, 8).reduce((s, d) => s + d.precip, 0) + 2 ? 'Improving' : 'Stable';
 
-            return { 
-              id: v._id, 
-              data: { 
-                village: v, 
-                chartData, 
-                summary: { 
-                  totalPrecip: Math.round(totalPrecip * 10) / 10, 
-                  avgProb: Math.round(avgProb), 
-                  dryDays, 
-                  maxTemp: Math.round(maxTemp), 
-                  trend 
-                } 
-              } 
+            chunkMap[item.villageId] = {
+              village: v,
+              chartData,
+              summary: {
+                totalPrecip: Math.round(totalPrecip * 10) / 10,
+                avgProb: Math.round(avgProb),
+                dryDays,
+                trend,
+              },
             };
-          } catch {
-            return { id: v._id, data: null };
           }
-        })
-      );
 
-      const newForecasts = {};
-      results.forEach(r => { if (r.data) newForecasts[r.id] = r.data; });
-      setForecasts(prev => ({ ...prev, ...newForecasts }));
-      setLoadingForecasts(false);
+          if (!cancelled && Object.keys(chunkMap).length > 0) {
+            setForecasts(prev => ({ ...prev, ...chunkMap }));
+          }
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error('Failed to load bulk forecasts:', err.message);
+        }
+      } finally {
+        if (!cancelled) setLoadingForecasts(false);
+      }
     };
     load();
+    return () => { cancelled = true; };
   }, [filteredVillages]);
 
   if (isLoading && riskData.length === 0) {
@@ -137,7 +146,7 @@ export default function FuturePrediction() {
   }
 
   return (
-    <div className="page-container" style={{ padding: '30px', maxWidth: '1600px', margin: '0 auto', minHeight: '100vh' }}>
+    <div className="page-container" style={{ padding: '30px', maxWidth: '1600px', margin: '0 auto', minHeight: '100%' }}>
       <DataSourceBanner dataSource={dataSource} />
       
       {/* Header & Limits */}
@@ -274,8 +283,16 @@ export default function FuturePrediction() {
         {filteredVillages.map((village, idx) => {
           const forecast = forecasts[village._id];
           if (!forecast) return (
-            <div key={village._id || idx} className="glass-card" style={{ height: '420px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '24px', opacity: 0.5 }}>
-              <Loader2 size={24} className="spinning" style={{ color: 'var(--text-tertiary)' }} />
+            <div key={village._id || idx} className="glass-card" style={{ height: '420px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '8px', borderRadius: '24px', opacity: 0.7, padding: '24px', textAlign: 'center' }}>
+              {loadingForecasts ? (
+                <Loader2 size={24} className="spinning" style={{ color: 'var(--text-tertiary)' }} />
+              ) : (
+                <>
+                  <AlertTriangle size={24} style={{ color: 'var(--text-tertiary)' }} />
+                  <p style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-primary)' }}>{village.name}</p>
+                  <p style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>Forecast telemetry unavailable</p>
+                </>
+              )}
             </div>
           );
           

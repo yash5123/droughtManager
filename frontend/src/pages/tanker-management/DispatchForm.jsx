@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { X, Navigation, ChevronDown, Loader2, Zap } from 'lucide-react';
 
 function FormInput({ label, type = 'text', value, onChange, placeholder, min }) {
@@ -32,10 +33,20 @@ export default function DispatchForm({
   submitting,
   dropdownRef
 }) {
+  useEffect(() => {
+    if (!showForm) return;
+    const handleEsc = (e) => { if (e.key === 'Escape') setShowForm(false); };
+    document.addEventListener('keydown', handleEsc);
+    return () => document.removeEventListener('keydown', handleEsc);
+  }, [showForm, setShowForm]);
+
   if (!showForm) return null;
 
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.4)', backdropFilter: 'blur(12px)' }}>
+    <div
+      onClick={(e) => { if (e.target === e.currentTarget) setShowForm(false); }}
+      style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.4)', backdropFilter: 'blur(12px)', padding: '16px' }}
+    >
       <div className="glass-card" style={{ width: '560px', padding: '40px', border: '1px solid rgba(255,255,255,0.15)', boxShadow: '0 40px 100px -20px rgba(0,0,0,0.5)', position: 'relative', background: theme === 'dark' ? 'rgba(15, 23, 42, 0.9)' : 'rgba(255, 255, 255, 0.95)' }}>
         <button onClick={() => setShowForm(false)} style={{ position: 'absolute', top: '24px', right: '24px', background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', padding: '8px', borderRadius: '50%' }}>
           <X size={20} />
@@ -96,8 +107,8 @@ export default function DispatchForm({
                             <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)' }}>{v.name}</div>
                             <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>{v.state}</div>
                           </div>
-                          <div style={{ fontSize: '12px', fontWeight: 800, color: v.riskScore > 80 ? 'var(--accent-red)' : 'var(--accent-amber)' }}>
-                            {v.riskScore.toFixed(1)}
+                          <div style={{ fontSize: '12px', fontWeight: 800, color: (v.riskScore ?? 0) > 80 ? 'var(--accent-red)' : 'var(--accent-amber)' }}>
+                            {(v.riskScore ?? 0).toFixed(1)}
                           </div>
                         </div>
                       </div>
@@ -114,6 +125,35 @@ export default function DispatchForm({
           <FormInput label="VEHICLE ID (MH04JU1234)" value={form.tankerNumber} onChange={v => setForm(p => ({ ...p, tankerNumber: v }))} placeholder="MH-04-XX-0000" />
           <FormInput label="OPERATOR NAME" value={form.driverName} onChange={v => setForm(p => ({ ...p, driverName: v }))} />
           <FormInput label="COMMS CHANNEL (10 DIGIT)" value={form.driverContact} onChange={v => setForm(p => ({ ...p, driverContact: v }))} placeholder="9876543210" />
+
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label className="card-label" style={{ display: 'block', marginBottom: '8px', fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)' }}>DISPATCH PRIORITY</label>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}>
+              {['Low', 'Normal', 'High', 'Critical'].map(level => {
+                const active = (form.priority || 'Normal') === level;
+                return (
+                  <button
+                    key={level}
+                    type="button"
+                    onClick={() => setForm(p => ({ ...p, priority: level }))}
+                    style={{
+                      height: '40px',
+                      borderRadius: '10px',
+                      border: active ? '1px solid var(--accent-blue)' : '1px solid var(--divider)',
+                      background: active ? 'var(--nav-active-bg)' : 'var(--glass-bg)',
+                      color: active ? 'var(--accent-blue)' : 'var(--text-secondary)',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      transition: 'all 0.2s',
+                    }}
+                  >
+                    {level}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           <div style={{ gridColumn: '1 / -1', marginTop: '20px', display: 'flex', gap: '16px' }}>
             <button type="button" onClick={() => setShowForm(false)} className="glass-btn" style={{ flex: 1, height: '52px', fontWeight: 700, fontSize: '14px' }}>ABORT</button>

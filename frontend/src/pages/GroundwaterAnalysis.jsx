@@ -8,7 +8,7 @@ import { getSoilMoistureLevel } from '../utils/riskLevels.js';
 import { fetchHistoricalWeather } from '../services/weatherService.js';
 import { exportToCSV } from '../utils/csv.js';
 
-const PERIODS = [{ label: '7 Days', days: 7 }, { label: '30 Days', days: 30 }];
+const PERIODS = [{ label: '7 Days', days: 7 }, { label: '30 Days', days: 30 }, { label: '90 Days', days: 90 }];
 
 export default function GroundwaterAnalysis() {
   const { data: rankedData } = useRankedVillages(1000);
@@ -40,11 +40,13 @@ export default function GroundwaterAnalysis() {
   }, [activeVillages, selectedVillage]);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchTrend = async () => {
       if (!selectedVillage?._id) { setVillageTrend(null); return; }
       setLoading(true);
       try {
-        const { data } = await fetchHistoricalWeather(selectedVillage._id);
+        const { data } = await fetchHistoricalWeather(selectedVillage._id, period);
+        if (cancelled) return;
         const smRaw = data?.daily?.soil_moisture_0_to_7cm_mean || data?.soilMoistureArray;
         const timeRaw = data?.daily?.time || Array.from({ length: smRaw?.length || 0 }, (_, i) => {
           const d = new Date(Date.now() - ((smRaw?.length || 31) - 1 - i) * 24 * 60 * 60 * 1000);
@@ -61,25 +63,29 @@ export default function GroundwaterAnalysis() {
 
         setVillageTrend(time.map((t, i) => ({
           date: t.slice(5),
-          moisture: Math.round((sm[i] || 0) * 1000) / 10,
+          moisture: sm[i] != null ? Math.round(sm[i] * 1000) / 10 : null,
         })));
       } catch (err) {
-        console.error('Trend fetch failed:', err);
-        setVillageTrend(null);
+        if (!cancelled) {
+          console.error('Trend fetch failed:', err);
+          setVillageTrend(null);
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
     fetchTrend();
+    return () => { cancelled = true; };
   }, [selectedVillage, period]);
 
   const filteredList = useMemo(() => {
-    let list = activeVillages;
+    let list = [...activeVillages];
     if (search) list = list.filter(v => v.name?.toLowerCase().includes(search.toLowerCase()) || v.state?.toLowerCase().includes(search.toLowerCase()));
 
     if (filter !== 'All') {
       list = list.filter(v => {
-        const level = v.avgSoilMoisturePct != null ? getSoilMoistureLevel(v.avgSoilMoisturePct)?.label : 'Adequate';
+        if (v.avgSoilMoisturePct == null || v.avgSoilMoisturePct <= 0) return false;
+        const level = getSoilMoistureLevel(v.avgSoilMoisturePct)?.label;
         if (filter === 'Extreme') return level === 'Critical';
         if (filter === 'Severe') return level === 'Low';
         if (filter === 'Moderate') return level === 'Moderate';
@@ -88,11 +94,16 @@ export default function GroundwaterAnalysis() {
       });
     }
 
-    // Sort by moisture (lowest moisture first)
+    // Sort by moisture while keeping missing/N/A entries at the bottom in both directions
     list.sort((a, b) => {
-      const scoreA = (a.avgSoilMoisturePct != null && a.avgSoilMoisturePct > 0) ? a.avgSoilMoisturePct : 999;
-      const scoreB = (b.avgSoilMoisturePct != null && b.avgSoilMoisturePct > 0) ? b.avgSoilMoisturePct : 999;
-      return sortAscending ? scoreA - scoreB : scoreB - scoreA;
+      const hasA = a.avgSoilMoisturePct != null && a.avgSoilMoisturePct > 0;
+      const hasB = b.avgSoilMoisturePct != null && b.avgSoilMoisturePct > 0;
+      if (!hasA && !hasB) return 0;
+      if (!hasA) return 1;
+      if (!hasB) return -1;
+      return sortAscending
+        ? a.avgSoilMoisturePct - b.avgSoilMoisturePct
+        : b.avgSoilMoisturePct - a.avgSoilMoisturePct;
     });
 
     if (countLimit !== 'All') list = list.slice(0, parseInt(countLimit, 10));
@@ -109,12 +120,14 @@ export default function GroundwaterAnalysis() {
     }
   };
 
-  const avg30 = villageTrend?.length > 0 ? villageTrend.reduce((s, d) => s + d.moisture, 0) / villageTrend.length : 0;
-  const first7 = villageTrend?.length > 7 ? villageTrend.slice(0, 7).reduce((s, d) => s + d.moisture, 0) / 7 : 0;
-  const last7 = villageTrend?.length > 7 ? villageTrend.slice(-7).reduce((s, d) => s + d.moisture, 0) / 7 : 0;
-  const trendLabel = last7 > first7 + 0.5 ? 'Improving' : last7 < first7 - 0.5 ? 'Declining' : 'Stable';
+  const validTrendPoints = villageTrend?.filter(d => d.moisture != null) || [];
+  const avg30 = validTrendPoints.length > 0 ? validTrendPoints.reduce((s, d) => s + d.moisture, 0) / validTrendPoints.length : 0;
+  const windowSize = validTrendPoints.length >= 14 ? 7 : Math.floor(validTrendPoints.length / 2);
+  const firstWindow = windowSize > 0 ? validTrendPoints.slice(0, windowSize).reduce((s, d) => s + d.moisture, 0) / windowSize : 0;
+  const lastWindow = windowSize > 0 ? validTrendPoints.slice(-windowSize).reduce((s, d) => s + d.moisture, 0) / windowSize : 0;
+  const trendLabel = lastWindow > firstWindow + 0.5 ? 'Improving' : lastWindow < firstWindow - 0.5 ? 'Declining' : 'Stable';
   const trendColor = trendLabel === 'Improving' ? 'var(--accent-green)' : trendLabel === 'Declining' ? 'var(--accent-red)' : 'var(--accent-amber)';
-  const latestMoisture = villageTrend?.[villageTrend.length - 1]?.moisture ?? 0;
+  const latestMoisture = validTrendPoints[validTrendPoints.length - 1]?.moisture ?? 0;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', gap: '20px' }}>
@@ -137,7 +150,7 @@ export default function GroundwaterAnalysis() {
               <button key={p.days} onClick={() => setPeriod(p.days)} style={{ padding: '6px 16px', borderRadius: '9999px', border: 'none', cursor: 'pointer', fontSize: '12px', fontWeight: 600, background: period === p.days ? 'rgba(59,130,246,0.2)' : 'transparent', color: period === p.days ? 'var(--accent-blue)' : 'var(--text-secondary)', transition: 'all 0.2s' }}>{p.label}</button>
             ))}
           </div>
-          <button className="glass-btn" onClick={() => exportToCSV(activeVillages.map(v => ({ District: v.name, State: v.state, 'Avg Moisture %': v.avgSoilMoisturePct?.toFixed(1), 'Risk Score': Math.round(v.riskScore) })), `groundwater_analysis`)} style={{ padding: '6px 16px', gap: '8px', fontSize: '12px', fontWeight: 600 }}>
+          <button className="glass-btn" onClick={() => exportToCSV(activeVillages.map(v => ({ District: v.name, State: v.state, 'Avg Moisture %': v.avgSoilMoisturePct != null ? v.avgSoilMoisturePct.toFixed(1) : 'N/A', 'Risk Score': (v.riskScore ?? 0).toFixed(1) })), `groundwater_analysis`)} style={{ padding: '6px 16px', gap: '8px', fontSize: '12px', fontWeight: 600 }}>
             <Download size={14} /> Export CSV
           </button>
         </div>
@@ -290,7 +303,7 @@ export default function GroundwaterAnalysis() {
                     color: latestMoisture > 0 ? getSoilMoistureLevel(latestMoisture).color : 'var(--text-tertiary)'
                   },
                   {
-                    label: '30-Day Average',
+                    label: `${period}-Day Average`,
                     value: avg30 > 0 ? `${avg30.toFixed(1)}%` : 'N/A',
                     color: 'var(--text-secondary)'
                   },

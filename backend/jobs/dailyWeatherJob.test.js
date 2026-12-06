@@ -6,7 +6,7 @@
  */
 
 import { describe, test, expect } from '@jest/globals';
-import { computeRDI, computeCDD, computeSMA, computePPA, applyCompression } from './dailyWeatherJob.js';
+import { computeRDI, computeCDD, computeSMA, computePPA, applyCompression, computeRiskScore } from './dailyWeatherJob.js';
 
 // ─── Suite 1: applyCompression ────────────────────────────────────
 
@@ -131,6 +131,22 @@ describe('computeCDD', () => {
     expect(result.score).toBeGreaterThanOrEqual(90);
     expect(result.score).toBeLessThanOrEqual(96);
   });
+
+  test('ignores null trailing precipitation entries instead of counting them as dry days', () => {
+    const precip = [...Array(26).fill(5.0), null, null, null, null];
+    const result = computeCDD(precip);
+    expect(result.totalDryDays).toBe(0);
+    expect(result.score).toBe(0);
+  });
+
+  test('is strictly monotonic across streak band boundaries (4 vs 5, 9 vs 10)', () => {
+    const s4 = computeCDD([...Array(26).fill(5.0), ...Array(4).fill(0)]);
+    const s5 = computeCDD([...Array(25).fill(5.0), ...Array(5).fill(0)]);
+    const s9 = computeCDD([...Array(21).fill(5.0), ...Array(9).fill(0)]);
+    const s10 = computeCDD([...Array(20).fill(5.0), ...Array(10).fill(0)]);
+    expect(s5.streakScore).toBeGreaterThan(s4.streakScore);
+    expect(s10.streakScore).toBeGreaterThan(s9.streakScore);
+  });
 });
 
 // ─── Suite 4: computeSMA ──────────────────────────────────────────
@@ -141,20 +157,28 @@ describe('computeSMA', () => {
   });
 
   test('no anomaly (current equals historical) returns score 0', () => {
-    // annualRain 1000 => falls in <1500 bucket => historicalSM = 0.22
-    const weather = { avgSoilMoistureFrac: 0.22 };
+    // annualRain 1000 => falls in <1200 bucket => historicalSM = 0.20
+    const weather = { avgSoilMoistureFrac: 0.20 };
     const village = makeVillage(1000);
     const result = computeSMA(weather, village);
     expect(result.score).toBe(0);
   });
 
   test('40% below historical returns score between 35 and 65', () => {
-    // annualRain 1000 => historicalSM ~0.15, 40% below => 0.09
-    const weather = { avgSoilMoistureFrac: 0.09 };
+    // annualRain 1000 => historicalSM = 0.20, 40% below => 0.12
+    const weather = { avgSoilMoistureFrac: 0.12 };
     const village = makeVillage(1000);
     const result = computeSMA(weather, village);
     expect(result.score).toBeGreaterThanOrEqual(35);
     expect(result.score).toBeLessThanOrEqual(65);
+  });
+
+  test('missing soil moisture (null) returns missing signal rather than 92 floor', () => {
+    const weather = { avgSoilMoistureFrac: null };
+    const village = makeVillage(1000);
+    const result = computeSMA(weather, village);
+    expect(result.missing).toBe(true);
+    expect(result.score).toBe(0);
   });
 
   test('absolute floor: currentSM=0.04 gives minimum score 70', () => {
@@ -240,5 +264,30 @@ describe('Integration: End-to-End Score Differentiation', () => {
     const low = applyCompression(33);
     const high = applyCompression(79);
     expect(high - low).toBeGreaterThanOrEqual(25);
+  });
+
+  test('computeRiskScore normalizes getArchiveWeather shape and preserves missing SMA', async () => {
+    const village = {
+      name: 'TestCoast',
+      state: 'TestState',
+      population: 100000,
+      historicalAvgMonthlyRainfall_mm: Array(12).fill(100),
+      historicalAvgAnnualRainfall_mm: 1200,
+    };
+    const archiveWeather = {
+      daily: {
+        precipitation_sum: Array(30).fill(5.0),
+        soil_moisture_0_to_7cm_mean: Array(30).fill(null),
+      },
+      totalPrecipitation30d_mm: 150,
+      avgSoilMoistureFrac: null,
+      source: 'cache',
+    };
+    const result = await computeRiskScore(village, archiveWeather, 500000);
+    expect(result.metricsSnapshot.actualPrecipitation).toBe(150);
+    expect(result.metricsSnapshot.soilMoistureFrac).toBeNull();
+    expect(result.metricsSnapshotAdditions.smaWasMissing).toBe(true);
+    expect(result.riskScore).toBe(0);
+    expect(result.riskLevel).toBe('Normal');
   });
 });

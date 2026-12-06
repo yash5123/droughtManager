@@ -51,6 +51,19 @@ const STATUS_CONFIG = {
 
 const INDIA_CENTER = [26.0, 80.0]; // Shifted North for JnK visibility
 
+function getTankerVillageName(t) {
+  if (!t) return 'Unknown';
+  if (t.villageName) return t.villageName;
+  if (typeof t.village === 'object' && t.village !== null) return t.village.name || 'Unknown';
+  return t.village || 'Unknown';
+}
+
+function getTankerVillageState(t) {
+  if (!t) return '';
+  if (typeof t.village === 'object' && t.village !== null) return t.village.state || '';
+  return '';
+}
+
 
 
 export default function TankerManagement() {
@@ -60,7 +73,7 @@ export default function TankerManagement() {
   const { theme } = useTheme();
   const { addToast } = useToast();
   const [tankers, setTankers] = useState([]);
-  const [, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
 
   const [showForm, setShowForm] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
@@ -86,28 +99,24 @@ export default function TankerManagement() {
   });
   const [submitting, setSubmitting] = useState(false);
 
-  // Simulation state for telemetry
-  const [telemetry, setTelemetry] = useState({});
-
   const fetchTankers = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get('/tanker?limit=100');
       const data = res.data.data || [];
       setTankers(data);
-      // Auto-select newest if none selected or if count changed
+      // Auto-select newest if none selected
       if (data.length > 0) {
-        if (!selectedId) {
-          setSelectedId(data[0]._id);
-        }
+        setSelectedId(prev => (prev && data.some(d => d._id === prev) ? prev : data[0]._id));
+      } else {
+        setSelectedId(null);
       }
     } catch { 
       addToast('Logistics sync failed', 'error'); 
     } finally { 
       setLoading(false); 
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId]);
+  }, [addToast]);
 
   useEffect(() => { fetchTankers(); }, [fetchTankers]);
 
@@ -122,26 +131,6 @@ export default function TankerManagement() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Simulate telemetry for enroute tankers
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setTelemetry(prev => {
-        const next = { ...prev };
-        tankers.forEach(t => {
-          if (t.status === 'Enroute') {
-            const current = next[t._id] || { water: 100, speed: 45 };
-            next[t._id] = {
-              water: current.water, 
-              speed: 40 + Math.random() * 15
-            };
-          }
-        });
-        return next;
-      });
-    }, 3000);
-    return () => clearInterval(timer);
-  }, [tankers]);
-
   const selectedTanker = useMemo(() => 
     tankers.find(t => t._id === selectedId), 
     [tankers, selectedId]
@@ -155,11 +144,18 @@ export default function TankerManagement() {
   }), [tankers]);
 
   const filteredTankers = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
     return tankers
       .filter(t => {
-        const matchesSearch = (t.village || '').toLowerCase().includes(searchQuery.toLowerCase()) || 
-                            (t.tankerNumber && t.tankerNumber.toLowerCase().includes(searchQuery.toLowerCase()));
-        return matchesSearch;
+        if (!query) return true;
+        const vName = getTankerVillageName(t).toLowerCase();
+        const vState = getTankerVillageState(t).toLowerCase();
+        return (
+          vName.includes(query) ||
+          vState.includes(query) ||
+          (t.tankerNumber && t.tankerNumber.toLowerCase().includes(query)) ||
+          (t.driverName && t.driverName.toLowerCase().includes(query))
+        );
       })
       .sort((a, b) => new Date(b.dispatchDate) - new Date(a.dispatchDate));
   }, [tankers, searchQuery]);
@@ -182,14 +178,19 @@ export default function TankerManagement() {
 
     // Indian Vehicle ID Validation (e.g., MH04JU1234 or MH-04-JU-1234)
     const vehicleRegex = /^[A-Z]{2}[ -]?[0-9]{2}[ -]?[A-Z]{1,2}[ -]?[0-9]{4}$/;
-    if (!vehicleRegex.test(form.tankerNumber.toUpperCase())) {
+    if (!vehicleRegex.test(form.tankerNumber.trim().toUpperCase())) {
       addToast('Invalid Indian Vehicle ID format (e.g. MH04JU1234)', 'warning');
+      return false;
+    }
+
+    if (!form.driverName.trim()) {
+      addToast('Operator name is required', 'warning');
       return false;
     }
 
     // Indian Phone Number Validation (10 digits, starts with 6-9)
     const phoneRegex = /^[6-9]\d{9}$/;
-    if (!phoneRegex.test(form.driverContact)) {
+    if (!phoneRegex.test(form.driverContact.trim())) {
       addToast('Invalid Indian Phone Number (10 digits required)', 'warning');
       return false;
     }
@@ -204,8 +205,12 @@ export default function TankerManagement() {
     setSubmitting(true);
     try {
       const res = await api.post('/tanker', { 
-        ...form, 
-        tankerNumber: form.tankerNumber.toUpperCase(),
+        village: form.village,
+        capacityLiters: form.capacityLiters,
+        driverName: form.driverName.trim(),
+        driverContact: form.driverContact.trim(),
+        tankerNumber: form.tankerNumber.trim().toUpperCase(),
+        priority: form.priority,
         dispatchDate: new Date().toISOString() 
       });
       addToast(`Strategic deployment initialized for ${form.villageName || form.village}`, 'success');
@@ -247,8 +252,8 @@ export default function TankerManagement() {
 
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', padding: '24px', background: 'var(--bg-primary)', minHeight: '100vh' }}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', padding: '24px', background: 'transparent', minHeight: '100%' }}>
+      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '12px' }}>
         <div className="page-header" style={{ marginBottom: 0 }}>
           <div className="header-icon-container">
             <Truck size={32} />
@@ -260,7 +265,24 @@ export default function TankerManagement() {
         </div>
         
         <div style={{ display: 'flex', gap: '12px' }}>
-          <button className="glass-btn" onClick={() => exportToCSV(tankers, 'logistics_report')} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 24px' }}>
+          <button
+            className="glass-btn"
+            onClick={() => exportToCSV(
+              tankers.map(t => ({
+                'Tanker ID': t.tankerNumber || '',
+                'Destination': getTankerVillageName(t),
+                'State': getTankerVillageState(t),
+                'Driver': t.driverName || '',
+                'Contact': t.driverContact || '',
+                'Capacity (L)': t.capacityLiters || 0,
+                'Priority': t.priority || 'Normal',
+                'Status': t.status || 'Pending',
+                'Dispatch Date': formatDate(t.dispatchDate),
+              })),
+              'logistics_report'
+            )}
+            style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 24px' }}
+          >
             <Download size={18} /> EXPORT
           </button>
           <button className="primary-btn" onClick={() => setShowForm(true)} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 24px', background: 'var(--accent-blue)', boxShadow: 'var(--accent-blue-glow)' }}>
@@ -312,8 +334,8 @@ export default function TankerManagement() {
                       <MapPin size={16} color="var(--accent-blue)" />
                       <span style={{ fontSize: '10px', fontWeight: 900, color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>TARGET DESTINATION</span>
                     </div>
-                    <div style={{ fontSize: '18px', fontWeight: 900, color: 'var(--text-primary)', marginBottom: '4px' }}>{selectedTanker.village}</div>
-                    <div style={{ fontSize: '11px', color: 'var(--accent-blue)', fontWeight: 800 }}>PRIORITY: {selectedTanker.priority?.toUpperCase()}</div>
+                    <div style={{ fontSize: '18px', fontWeight: 900, color: 'var(--text-primary)', marginBottom: '4px' }}>{getTankerVillageName(selectedTanker)}</div>
+                    <div style={{ fontSize: '11px', color: 'var(--accent-blue)', fontWeight: 800 }}>PRIORITY: {(selectedTanker.priority || 'Normal').toUpperCase()}</div>
                   </div>
                 </div>
 
@@ -323,10 +345,10 @@ export default function TankerManagement() {
                       <div style={{ background: 'var(--accent-blue-tint)', padding: '20px', borderRadius: '20px', border: '1px solid var(--accent-blue)20', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
                           <Droplets size={16} color="var(--accent-cyan)" />
-                          <span style={{ fontSize: '10px', fontWeight: 900, color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>LIVE PAYLOAD</span>
+                          <span style={{ fontSize: '10px', fontWeight: 900, color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>ASSIGNED PAYLOAD</span>
                         </div>
                         <div style={{ fontSize: '22px', fontWeight: 900, color: 'var(--text-primary)', marginBottom: '4px' }}>{formatNumber(selectedTanker.capacityLiters)} L</div>
-                        <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{(telemetry[selectedId]?.water || 100).toFixed(0)}% Reservoir</div>
+                        <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>In Transit to {getTankerVillageName(selectedTanker)}</div>
                       </div>
                     </>
                   ) : (
@@ -336,10 +358,18 @@ export default function TankerManagement() {
                           <Activity size={24} />
                         </div>
                         <h5 style={{ fontSize: '14px', fontWeight: 900, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                          {selectedTanker.status === 'Pending' ? 'MISSION STANDBY' : 'MISSION COMPLETED'}
+                          {selectedTanker.status === 'Pending'
+                            ? 'MISSION STANDBY'
+                            : selectedTanker.status === 'Maintenance'
+                              ? 'MAINTENANCE HOLD'
+                              : 'MISSION COMPLETED'}
                         </h5>
                         <p style={{ fontSize: '11px', color: 'var(--text-tertiary)', maxWidth: '160px', margin: '0 auto' }}>
-                          {selectedTanker.status === 'Pending' ? 'Awaiting authorization' : 'Cycle finalized'}
+                          {selectedTanker.status === 'Pending'
+                            ? 'Awaiting authorization'
+                            : selectedTanker.status === 'Maintenance'
+                              ? 'Vehicle offline for service'
+                              : 'Cycle finalized'}
                         </p>
                       </div>
                     </div>
@@ -364,8 +394,12 @@ export default function TankerManagement() {
           ) : (
             <div style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', opacity: 0.5 }}>
               <Navigation size={48} style={{ marginBottom: '16px', color: 'var(--text-tertiary)' }} />
-              <h4 style={{ fontSize: '16px', fontWeight: 900, color: 'var(--text-secondary)' }}>Awaiting Selection</h4>
-              <p style={{ fontSize: '12px', color: 'var(--text-tertiary)', maxWidth: '240px' }}>Select a mission from the intelligence feed to view live telemetry.</p>
+              <h4 style={{ fontSize: '16px', fontWeight: 900, color: 'var(--text-secondary)' }}>
+                {loading ? 'Syncing Fleet Data...' : 'Awaiting Selection'}
+              </h4>
+              <p style={{ fontSize: '12px', color: 'var(--text-tertiary)', maxWidth: '240px' }}>
+                {loading ? 'Loading active tanker deployments.' : 'Select a mission from the intelligence feed to view live telemetry.'}
+              </p>
             </div>
           )}
         </div>

@@ -271,8 +271,8 @@ async function geocodeDistricts() {
               { _id: v._id },
               {
                 $set: {
-                  lat: finalLat, lon: finalLon,
-                  location: { lat: finalLat, lng: finalLon },
+                  lat: finalLat,
+                  lon: finalLon,
                   geocodingStatus: finalStatus
                 }
               }

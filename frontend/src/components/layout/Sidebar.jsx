@@ -75,7 +75,7 @@ export default function Sidebar({ isMobileOpen, onMobileClose }) {
               const Icon = item.icon;
               const isActive = location.pathname === item.path;
               return (
-                <NavLink key={item.path} to={item.path} className={`nav-item ${isActive ? 'active' : ''}`}>
+                <NavLink key={item.path} to={item.path} onClick={onMobileClose} className={`nav-item ${isActive ? 'active' : ''}`}>
                   <Icon size={18} className="nav-icon" />
                   {!collapsed && <span className="nav-label">{item.label}</span>}
                   {!collapsed && item.protected && !user && (

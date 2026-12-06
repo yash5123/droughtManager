@@ -27,10 +27,9 @@ function setCachedUser(user) {
 export function AuthProvider({ children }) {
   // Initialize from cache so UI doesn't flash to logged-out during server cold starts
   const [user, setUser] = useState(getCachedUser);
-  const [loading, setLoading] = useState(false);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
-  const [loginReturnPath, setLoginReturnPath] = useState(null);
   const retryCount = useRef(0);
+  const retryTimerRef = useRef(null);
 
   // Sync user state to localStorage cache
   useEffect(() => {
@@ -38,16 +37,20 @@ export function AuthProvider({ children }) {
   }, [user]);
 
   useEffect(() => {
+    let mounted = true;
     const fetchUser = async () => {
       try {
         const res = await api.get('/auth/me');
+        if (!mounted) return;
         setUser(res.data.user);
         retryCount.current = 0;
       } catch (err) {
+        if (!mounted) return;
         const status = err.response?.status;
 
         if (status === 401 || status === 403) {
           // Server explicitly said "unauthorized" - user is truly logged out
+          localStorage.removeItem(TOKEN_KEY);
           setUser(null);
         } else {
           // Network error, timeout, or 5xx - server is likely restarting (Render cold start)
@@ -58,21 +61,26 @@ export function AuthProvider({ children }) {
           if (retryCount.current < 3) {
             retryCount.current += 1;
             const delay = Math.min(2000 * Math.pow(2, retryCount.current), 15000);
-            setTimeout(fetchUser, delay);
+            retryTimerRef.current = setTimeout(fetchUser, delay);
             return; // Don't set loading to false yet while retrying
           }
           // After all retries failed, keep cached user (don't log out)
         }
-      } finally {
-        setLoading(false);
       }
     };
     fetchUser();
 
     // Only log out on EXPLICIT 401 from protected endpoints, not network failures
-    const handleUnauthorized = () => setUser(null);
+    const handleUnauthorized = () => {
+      localStorage.removeItem(TOKEN_KEY);
+      setUser(null);
+    };
     window.addEventListener('auth:unauthorized', handleUnauthorized);
-    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
+    return () => {
+      mounted = false;
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+      window.removeEventListener('auth:unauthorized', handleUnauthorized);
+    };
   }, []);
 
   const logout = useCallback(async () => {
@@ -106,25 +114,21 @@ export function AuthProvider({ children }) {
     return res.data;
   }, []);
 
-  const openLoginModal = useCallback((returnPath = null) => {
-    setLoginReturnPath(returnPath);
+  const openLoginModal = useCallback(() => {
     setLoginModalOpen(true);
   }, []);
 
   const closeLoginModal = useCallback(() => {
     setLoginModalOpen(false);
-    setLoginReturnPath(null);
   }, []);
 
   const value = {
     user,
-    loading,
     logout,
     registerEmail,
     loginEmail,
     loginGoogle,
     loginModalOpen,
-    loginReturnPath,
     openLoginModal,
     closeLoginModal,
   };

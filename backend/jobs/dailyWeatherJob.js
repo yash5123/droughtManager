@@ -13,7 +13,7 @@
  *   SMA  (Soil Moisture Anomaly Index) - 30%
  *   PPA  (Population Pressure Amplifier) - 10%
  *   TAM  (Trend Acceleration Modifier) - additive ±4 pts
- *   Final = 100 * (1 - exp(-0.045 * adjustedComposite))
+ *   Final = piecewise linear compression of adjustedComposite (0..99.9)
  */
 
 import fetch from 'node-fetch';
@@ -25,10 +25,6 @@ import { preloadArchiveCacheForAllVillages, getArchiveWeather, getForecastWeathe
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
-}
-
-function formatDate(d) {
-  return d.toISOString().split('T')[0];
 }
 
 function clamp(val, min, max) {
@@ -82,10 +78,16 @@ function computeRDI(weather, village) {
 // ─── Sub-Component 2: Consecutive Dry Days Index (CDD) - 20% ─────
 
 function computeCDD(precipArray) {
+  if (!Array.isArray(precipArray) || precipArray.length === 0) {
+    return { score: 0, maxStreak: 0, totalDryDays: 0, streakScore: 0, frequencyScore: 0 };
+  }
+
   const dryThreshold = 1.0; // mm
-  let maxStreak = 0, currentStreak = 0, totalDryDays = 0;
+  let maxStreak = 0, currentStreak = 0, totalDryDays = 0, validDays = 0;
   
   for (const p of precipArray) {
+    if (p == null || !Number.isFinite(p)) continue; // Ignore trailing Open-Meteo archive lag nulls
+    validDays++;
     if (p < dryThreshold) {
       currentStreak++;
       totalDryDays++;
@@ -95,18 +97,18 @@ function computeCDD(precipArray) {
     }
   }
   
-  // Streak score - piecewise linear
+  // Streak score - continuous piecewise linear
   let streakScore;
   if (maxStreak <= 4)       streakScore = lerp(maxStreak, 0, 4, 0, 8);
-  else if (maxStreak <= 9)  streakScore = lerp(maxStreak, 5, 9, 8, 22);
-  else if (maxStreak <= 14) streakScore = lerp(maxStreak, 10, 14, 22, 42);
-  else if (maxStreak <= 19) streakScore = lerp(maxStreak, 15, 19, 42, 60);
-  else if (maxStreak <= 24) streakScore = lerp(maxStreak, 20, 24, 60, 76);
-  else if (maxStreak <= 28) streakScore = lerp(maxStreak, 25, 28, 76, 90);
-  else                      streakScore = lerp(Math.min(maxStreak, 30), 29, 30, 90, 96);
+  else if (maxStreak <= 9)  streakScore = lerp(maxStreak, 4, 9, 8, 22);
+  else if (maxStreak <= 14) streakScore = lerp(maxStreak, 9, 14, 22, 42);
+  else if (maxStreak <= 19) streakScore = lerp(maxStreak, 14, 19, 42, 60);
+  else if (maxStreak <= 24) streakScore = lerp(maxStreak, 19, 24, 60, 76);
+  else if (maxStreak <= 28) streakScore = lerp(maxStreak, 24, 28, 76, 90);
+  else                      streakScore = lerp(Math.min(maxStreak, 30), 28, 30, 90, 96);
   
-  // Frequency score - total dry days out of 30
-  const frequencyScore = (totalDryDays / 30) * 85;
+  // Frequency score - proportion of valid days that were dry
+  const frequencyScore = validDays > 0 ? (totalDryDays / validDays) * 85 : 0;
   
   const score = (streakScore * 0.65) + (frequencyScore * 0.35);
   return { score: clamp(score, 0, 96), maxStreak, totalDryDays, streakScore, frequencyScore };
@@ -202,9 +204,12 @@ function computePPA(weather, village) {
 // ─── Sub-Component 5: Trend Acceleration Modifier (TAM) - ±4 pts ──
 
 async function computeTAM(villageId, currentRawComposite) {
+  if (!villageId || DroughtRisk.db?.readyState !== 1) {
+    return { adjustment: 0, weeklyDelta: 0, previousScore: null };
+  }
   const sevenDaysAgo = new Date();
-  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-  sevenDaysAgo.setHours(0, 0, 0, 0);
+  sevenDaysAgo.setUTCDate(sevenDaysAgo.getUTCDate() - 7);
+  sevenDaysAgo.setUTCHours(0, 0, 0, 0);
   
   const prevRecord = await DroughtRisk.findOne({
     village: villageId,
@@ -213,7 +218,8 @@ async function computeTAM(villageId, currentRawComposite) {
   
   if (!prevRecord) return { adjustment: 0, weeklyDelta: 0, previousScore: null };
   
-  const weeklyDelta = currentRawComposite - prevRecord.riskScore;
+  const prevComposite = prevRecord.metricsSnapshot?.rawComposite ?? prevRecord.riskScore;
+  const weeklyDelta = currentRawComposite - prevComposite;
   
   let adjustment = 0;
   if (weeklyDelta > 15)       adjustment = 4;
@@ -223,7 +229,7 @@ async function computeTAM(villageId, currentRawComposite) {
   else if (weeklyDelta >= -10) adjustment = -1;
   else                         adjustment = -2.5;
   
-  return { adjustment, weeklyDelta, previousScore: prevRecord.riskScore };
+  return { adjustment, weeklyDelta, previousScore: prevComposite };
 }
 
 // ─── Piecewise Linear Compression ─────────────────────────────────
@@ -231,7 +237,7 @@ async function computeTAM(villageId, currentRawComposite) {
 /**
  * Piecewise linear compression - maps raw composite to final score
  * with precise control over each severity band.
- * Raw 0→0, 20→24, 45→50, 70→70, 90→94, 100→99
+ * Raw 0→0, 20→24, 45→50, 70→70, 90→96, 100→99.9
  */
 function applyCompression(adjusted) {
   const x = Math.max(0, adjusted);
@@ -261,13 +267,13 @@ function getCompressionBand(x) {
  * soilMoistureDepletion, populationDemandGap, metricsSnapshot) so no downstream
  * schema or API changes are needed.
  */
-export async function computeRiskScore(village, weather, avgPopulation) {
+export async function computeRiskScore(village, weather) {
   // Normalize weather object fields if coming from getArchiveWeather
   const normalizedWeather = {
     ...weather,
-    totalPrecipitation_mm: weather.totalPrecipitation_mm || weather.totalPrecipitation30d_mm || 0,
-    precipitationArray: weather.precipitationArray || weather.daily?.precipitation_sum || [],
-    avgSoilMoistureFrac: weather.avgSoilMoistureFrac || 0
+    totalPrecipitation_mm: weather.totalPrecipitation_mm ?? weather.totalPrecipitation30d_mm ?? 0,
+    precipitationArray: weather.precipitationArray ?? weather.daily?.precipitation_sum ?? [],
+    avgSoilMoistureFrac: weather.avgSoilMoistureFrac ?? null
   };
 
   // 1. Compute all sub-components
@@ -328,8 +334,10 @@ export async function computeRiskScore(village, weather, avgPopulation) {
     populationDemandGap: clamp(Math.round(ppa.score), 0, 100),
     metricsSnapshot: {
       historicalMonthlyAvg: Math.round((rdi.historicalAvg30 || 0) * 10) / 10,
-      actualPrecipitation: Math.round((weather.totalPrecipitation_mm || 0) * 10) / 10,
-      soilMoistureFrac: Math.round((weather.avgSoilMoistureFrac || 0) * 1000) / 1000,
+      actualPrecipitation: Math.round((normalizedWeather.totalPrecipitation_mm || 0) * 10) / 10,
+      soilMoistureFrac: normalizedWeather.avgSoilMoistureFrac != null
+        ? Math.round(normalizedWeather.avgSoilMoistureFrac * 1000) / 1000
+        : null,
       historicalSoilMoisture: Math.round((sma.historicalSM || 0) * 1000) / 1000,
       population: village.population || 0,
       demandLitersPerDay: Math.round((ppa.dailyDemand || 0) / 1000) * 1000, // Round to nearest 1k for readability
@@ -410,16 +418,15 @@ export async function runDailyWeatherJob() {
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           const data = await response.json();
           
-          if (data.daily?.precipitation_sum) {
+          if (data.daily?.precipitation_sum && data.daily?.time) {
             const monthlyRainfall = Array(12).fill(0);
-            const monthlyCounts = Array(12).fill(0);
-            data.daily.time.forEach((t, i) => {
-              const month = new Date(t).getMonth();
-              monthlyRainfall[month] += (data.daily.precipitation_sum[i] || 0);
-              monthlyCounts[month]++;
-            });
-            const monthlyAvgs = monthlyRainfall.map((sum, i) => 
-              Math.round((sum / (monthlyCounts[i] / 30.44)) * 10) / 10
+            for (let i = 0; i < data.daily.precipitation_sum.length; i++) {
+              if (data.daily.precipitation_sum[i] == null) continue;
+              const month = parseInt(data.daily.time[i].substring(5, 7), 10) - 1;
+              monthlyRainfall[month] += data.daily.precipitation_sum[i];
+            }
+            const monthlyAvgs = monthlyRainfall.map(sum =>
+              Math.round((sum / 11) * 10) / 10
             );
             
             await Village.updateOne({ _id: v._id }, { 
@@ -441,8 +448,17 @@ export async function runDailyWeatherJob() {
       }
     }
     
+    // Priority Queue: order districts by most recent risk score descending
+    // so Extreme/Severe districts are always fetched and updated first.
+    const latestRisks = await DroughtRisk.aggregate([
+      { $sort: { date: -1 } },
+      { $group: { _id: '$village', lastRiskScore: { $first: '$riskScore' } } }
+    ]);
+    const riskScoreMap = new Map(latestRisks.map(r => [String(r._id), r.lastRiskScore || 0]));
+    villages.sort((a, b) => (riskScoreMap.get(String(b._id)) || 0) - (riskScoreMap.get(String(a._id)) || 0));
+
     dailyJobStatus.totalToProcess = villages.length;
-    console.log(`[DailyJob] Processing ${villages.length} geocoded districts...`);
+    console.log(`[DailyJob] Processing ${villages.length} geocoded districts (priority-ordered)...`);
     
     // Batch preload into cache first
     await preloadArchiveCacheForAllVillages(villages, (processed, total, msg) => {
@@ -454,19 +470,15 @@ export async function runDailyWeatherJob() {
       return;
     }
     
-    // Compute average population for demand gap normalization
-    const totalPop = villages.reduce((s, v) => s + (v.population || 0), 0);
-    const avgPop = totalPop / villages.length;
-    
     const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    today.setUTCHours(0, 0, 0, 0);
     
     for (const village of villages) {
       village.riskScore = 0; // Default in case calculations fail
       dailyJobStatus.currentDistrict = village.name;
       try {
         const weather = await getArchiveWeather(village._id, village.lat, village.lon);
-        const risk = await computeRiskScore(village, weather, avgPop);
+        const risk = await computeRiskScore(village, weather);
         village.riskScore = risk.riskScore; // Store in-memory for sorting later
         
         await DroughtRisk.updateOne(
@@ -478,9 +490,11 @@ export async function runDailyWeatherJob() {
               rainfallDeficit: risk.rainfallDeficit,
               soilMoistureDepletion: risk.soilMoistureDepletion,
               populationDemandGap: risk.populationDemandGap,
-              totalPrecipitation30d_mm: weather.totalPrecipitation_mm,
-              avgSoilMoisturePct: weather.avgSoilMoisturePct,
-              precipitationArray: weather.precipitationArray,
+              totalPrecipitation30d_mm: weather.totalPrecipitation30d_mm ?? 0,
+              avgSoilMoisturePct: weather.avgSoilMoistureFrac != null
+                ? Math.round(weather.avgSoilMoistureFrac * 1000) / 10
+                : 0,
+              precipitationArray: weather.daily?.precipitation_sum || [],
               metricsSnapshot: {
                 ...risk.metricsSnapshot,
                 ...risk.metricsSnapshotAdditions
@@ -513,7 +527,11 @@ export async function runDailyWeatherJob() {
 
     console.log('[DailyJob] Preloading forecast cache for top 100 risk districts');
     for (const v of topRiskVillages) {
-      await getForecastWeather(v._id, v.lat, v.lon);
+      try {
+        await getForecastWeather(v._id, v.lat, v.lon);
+      } catch (forecastErr) {
+        console.warn(`[DailyJob] Forecast preload failed for ${v.name}: ${forecastErr.message}`);
+      }
       await sleep(500);
     }
     console.log('[DailyJob] Forecast preload complete');

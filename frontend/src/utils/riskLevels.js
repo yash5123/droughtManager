@@ -17,17 +17,6 @@ export function getRiskLevel(score) {
   return RISK_LEVELS.Normal;
 }
 
-export function getRiskLevelName(score) {
-  return getRiskLevel(score).label;
-}
-
-export const RISK_CHART_COLORS = {
-  Extreme: '#ef4444',
-  Severe: '#f97316',
-  Moderate: '#eab308',
-  Normal: '#22c55e',
-};
-
 export const SOIL_MOISTURE_LEVELS = {
   critical: { label: 'Critical', max: 10, color: '#ef4444' },
   low:      { label: 'Low',      max: 20, color: '#f97316' },

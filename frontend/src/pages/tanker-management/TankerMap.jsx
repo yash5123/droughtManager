@@ -83,15 +83,19 @@ export default function TankerMap({
         />
         
         {filteredTankers.map(t => {
-          const village = riskData.find(v => v.name === t.village);
-          if (!village || !village.location) return null;
+          const tVillageId = typeof t.village === 'object' ? t.village?._id : t.village;
+          const tVillageName = t.villageName || (typeof t.village === 'object' ? t.village?.name : t.village) || 'Unknown';
+          const village = riskData.find(v => (tVillageId && v._id === tVillageId) || v.name === tVillageName);
+          const lat = village?.lat ?? village?.location?.lat;
+          const lon = village?.lon ?? village?.location?.lng;
+          if (lat == null || lon == null) return null;
           const config = STATUS_CONFIG[t.status] || STATUS_CONFIG.Pending;
           const isSelected = selectedId === t._id;
           
           return (
             <CircleMarker 
               key={t._id} 
-              center={[village.location.lat, village.location.lng]}
+              center={[lat, lon]}
               radius={isSelected ? 22 : 14}
               eventHandlers={{ click: () => setSelectedId(t._id) }}
               pathOptions={{ 
@@ -109,13 +113,13 @@ export default function TankerMap({
                       <Truck size={18} />
                     </div>
                     <div>
-                      <h4 style={{ margin: 0, fontSize: '16px', fontWeight: 900 }}>{t.tankerNumber}</h4>
+                      <h4 style={{ margin: 0, fontSize: '16px', fontWeight: 900 }}>{t.tankerNumber || 'UNASSIGNED'}</h4>
                       <span style={{ fontSize: '10px', color: 'var(--text-tertiary)', fontWeight: 800 }}>{t.status.toUpperCase()}</span>
                     </div>
                   </div>
                   <div style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
                     <span>Destination:</span>
-                    <span style={{ fontWeight: 800 }}>{t.village}</span>
+                    <span style={{ fontWeight: 800 }}>{tVillageName}</span>
                   </div>
                   <div style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between' }}>
                     <span>Capacity:</span>

@@ -12,7 +12,7 @@ import { getRiskLevel } from '../utils/riskLevels.js';
 import { formatNumber } from '../utils/formatters.js';
 import api from '../services/api.js';
 import { useTheme } from '../context/ThemeContext.jsx';
-import { OSM_TILES } from '../utils/mapTiles.js';
+import { getTileConfig } from '../utils/mapTiles.js';
 
 const INDIA_CENTER = [22.5, 78.5];
 
@@ -89,6 +89,7 @@ export default function Overview() {
   const [activeTankers, setActiveTankers] = useState(0);
   const [riskFilter, setRiskFilter] = useState('All');
   const { theme } = useTheme();
+  const tileConfig = useMemo(() => getTileConfig('standard', theme), [theme]);
 
   const displayVillages = useMemo(() => {
     let filtered = [...riskData];
@@ -223,7 +224,7 @@ export default function Overview() {
           <div style={{ background: 'var(--glass-bg)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '24px 20px 8px', marginBottom: '24px' }}>
             {renderPhaseItem('importing', 'Importing Census Data', 'Fetching administrative boundaries', `${s.importedCount || 0} / ${total || '?'}`, importPct)}
             {renderPhaseItem('geocoding', 'Mapping Coordinates', 'Resolving geospatial vectors', `${s.totalProcessedGeocode || 0} / ${geocodeTotal || '?'}`, geocodePct)}
-            {renderPhaseItem('baselines', 'Fetching Climate Baselines', 'Downloading 30-year histories', `${s.totalProcessedBaseline || 0} / ${baselineTotal || '?'}`, baselinePct)}
+            {renderPhaseItem('baselines', 'Fetching Climate Baselines', 'Downloading historical climate baselines', `${s.totalProcessedBaseline || 0} / ${baselineTotal || '?'}`, baselinePct)}
             {renderPhaseItem('dailyJob', 'Generating AI Forecasts', 'Running predictive risk models', `${s.dailyJob?.processedCount || 0} / ${aiTotal || '?'}`, aiPct)}
           </div>
 
@@ -295,16 +296,16 @@ export default function Overview() {
           <div style={{ flex: 1, height: '340px', borderRadius: '12px', overflow: 'hidden', position: 'relative' }}>
             <MapContainer center={INDIA_CENTER} zoom={4} zoomControl={false} scrollWheelZoom={false} doubleClickZoom={false} dragging={false} style={{ height: '100%', width: '100%', background: 'transparent' }}>
               <MapUpdater theme={theme} />
-              <TileLayer url={OSM_TILES} noWrap={true} />
+              <TileLayer url={tileConfig.url} attribution={tileConfig.attribution} noWrap={true} />
               {displayVillages.map((v, i) => {
-                const lat = v.lat || v.location?.lat;
-                const lon = v.lon || v.location?.lng;
+                const lat = v.lat ?? v.location?.lat;
+                const lon = v.lon ?? v.location?.lng;
                 let color = '#10b981';
                 if (v.riskScore >= 70) color = '#ef4444';
                 else if (v.riskScore >= 50) color = '#f59e0b';
                 else if (v.riskScore >= 25) color = '#eab308';
                 
-                return lat && lon ? (
+                return lat != null && lon != null ? (
                   <CircleMarker key={v._id || i} center={[lat, lon]}
                     radius={Math.max(6, (v.riskScore || 0) / 8)}
                     pathOptions={{ color: color, fillColor: color, fillOpacity: 0.8, weight: 2 }}
@@ -358,7 +359,7 @@ export default function Overview() {
                     <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{v.state}</div>
                   </div>
                   <div className="glass-pill" style={{ padding: '4px 12px', display: 'flex', alignItems: 'center', gap: '6px', background: bgTint, border: `1px solid ${color}40` }}>
-                    <span style={{ fontSize: '12px', fontWeight: 700, color: color, filter: `drop-shadow(0 0 8px ${color}80)` }}>{v.riskScore}</span>
+                    <span style={{ fontSize: '12px', fontWeight: 700, color: color, filter: `drop-shadow(0 0 8px ${color}80)` }}>{(v.riskScore ?? 0).toFixed(1)}</span>
                   </div>
                 </div>
               );

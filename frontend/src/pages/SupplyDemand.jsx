@@ -30,6 +30,13 @@ export default function SupplyDemand() {
 
 
   const rawData = useMemo(() => rankedData?.data || [], [rankedData]);
+
+  let dataSource = 'pending';
+  if (seedingStatus?.inProgress) dataSource = 'seeding';
+  else if (seedingStatus?.dailyJob?.running) dataSource = 'updating';
+  else if (rawData.length > 0) dataSource = rankedData?.meta?.isStale ? 'stale' : 'backend';
+  else if (seedingStatus?.phase === 'complete' && rawData.length === 0) dataSource = 'stale';
+  else if (seedingStatus) dataSource = 'seeding';
   
   // Process real data from server snapshots
   const villages = useMemo(() => {
@@ -112,8 +119,8 @@ export default function SupplyDemand() {
   }
 
   return (
-    <div className="page-container" style={{ padding: '30px', maxWidth: '1600px', margin: '0 auto', background: 'var(--bg-gradient)', minHeight: '100vh' }}>
-      <DataSourceBanner status={seedingStatus} />
+    <div className="page-container" style={{ padding: '30px', maxWidth: '1600px', margin: '0 auto', background: 'transparent', minHeight: '100%' }}>
+      <DataSourceBanner dataSource={dataSource} />
       
       {/* Dynamic Strategic Header */}
       <div className="page-header" style={{ marginBottom: '32px' }}>

@@ -42,21 +42,24 @@ export default function MapPage() {
   const [showRadar, setShowRadar] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     fetch('https://api.rainviewer.com/public/weather-maps.json')
       .then(r => r.json())
       .then(data => {
+        if (cancelled) return;
         const latest = data.radar?.past?.slice(-1)[0];
         if (latest) {
           setRadarUrl(`https://tilecache.rainviewer.com${latest.path}/256/{z}/{x}/{y}/2/1_1.png`);
         }
       })
       .catch(() => {});
+    return () => { cancelled = true; };
   }, []);
 
   const filtered = useMemo(() => {
     const matching = riskData.filter(v => {
       const level = getRiskLevel(v.riskScore).label;
-      const hasCoords = (v.location?.lat && v.location?.lng) || (v.lat && v.lon);
+      const hasCoords = (v.location?.lat != null && v.location?.lng != null) || (v.lat != null && v.lon != null);
       const matchesFilter = riskFilter === 'All' || riskFilter === level;
       return matchesFilter && hasCoords;
     });
@@ -82,7 +85,7 @@ export default function MapPage() {
         borderRadius: '20px', 
         overflow: 'hidden', 
         position: 'relative', 
-        marginTop: dataSource ? '20px' : 0,
+        marginTop: 0,
         display: 'flex',
         flexDirection: 'column',
         background: 'var(--card-bg)',
@@ -183,7 +186,7 @@ export default function MapPage() {
             const isSelected = selected?._id === v._id;
             const radius = Math.max(6, Math.min(18, v.riskScore / 5));
             return (
-              <CircleMarker key={v._id || i} center={[v.location?.lat || v.lat, v.location?.lng || v.lon]}
+              <CircleMarker key={v._id || i} center={[v.location?.lat ?? v.lat, v.location?.lng ?? v.lon]}
                 radius={isSelected ? radius * 1.5 : radius}
                 pathOptions={{ 
                   color: risk.color, 
@@ -198,7 +201,7 @@ export default function MapPage() {
         </MapContainer>
 
         {selected && (
-          <div className="glass-panel detail-sidebar" style={{
+          <div className="glass-panel map-detail-sidebar" style={{
             position: 'absolute', top: '24px', right: '24px', width: '340px', zIndex: 1000,
             borderRadius: '24px', padding: '24px', display: 'flex', flexDirection: 'column',
             boxShadow: 'var(--glass-shadow-elevated)'
@@ -206,9 +209,9 @@ export default function MapPage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '20px' }}>
               <div>
                 <h3 className="section-header">{selected.name}</h3>
-                <p className="caption-text" style={{ color: 'var(--text-secondary)' }}>{selected.district}, {selected.state}</p>
+                <p className="caption-text" style={{ color: 'var(--text-secondary)' }}>{selected.district ? `${selected.district}, ` : ''}{selected.state}</p>
               </div>
-              <button className="icon-btn" onClick={() => setSelected(null)}>
+              <button className="icon-btn" onClick={() => setSelected(null)} aria-label="Close district details">
                 <X size={20} />
               </button>
             </div>

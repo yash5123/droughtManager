@@ -67,16 +67,24 @@ export default function RiskClassification() {
         bv = getRank(b.riskScore);
       } else if (sortField === '_demand') {
         const getDemand = (v) => {
-          const pop = (v.population && v.population > 0) ? v.population : 50000;
+          if (v.metricsSnapshot?.demandLitersPerDay) {
+            return Math.round(v.metricsSnapshot.demandLitersPerDay / 1000);
+          }
+          const pop = (v.population && v.population > 0) ? v.population : 500000;
           return Math.round(pop * 55 / 1000);
         };
         av = getDemand(a);
         bv = getDemand(b);
       } else {
-        av = av ?? 0;
-        bv = bv ?? 0;
+        av = av ?? '';
+        bv = bv ?? '';
       }
 
+      if (typeof av === 'string' && typeof bv === 'string') {
+        const cmp = av.localeCompare(bv);
+        return sortDir === 'asc' ? cmp : -cmp;
+      }
+      if (av === bv) return 0;
       return sortDir === 'asc' ? (av > bv ? 1 : -1) : (av < bv ? 1 : -1);
     });
     if (limit !== 'All') {
@@ -203,9 +211,11 @@ export default function RiskClassification() {
                   if (v.riskScore >= 70) color = 'var(--accent-red)';
                   else if (v.riskScore >= 50) color = 'var(--accent-amber)';
                   else if (v.riskScore >= 25) color = '#eab308';
-                  const pop = (v.population && v.population > 0) ? v.population : 50000;
+                  const pop = (v.population && v.population > 0) ? v.population : 500000;
                   const isEst = !v.population || v.population === 0;
-                  const waterDemandKL = Math.round(pop * 55 / 1000);
+                  const waterDemandKL = v.metricsSnapshot?.demandLitersPerDay
+                    ? Math.round(v.metricsSnapshot.demandLitersPerDay / 1000)
+                    : Math.round(pop * 55 / 1000);
 
                   return (
                     <tr key={v._id || i} style={{ height: '52px', borderBottom: '1px solid var(--divider)', background: i % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.02)', transition: 'background 0.15s', cursor: 'default' }}
@@ -218,7 +228,7 @@ export default function RiskClassification() {
                       </td>
                       <td style={{ padding: '0 16px', color: 'var(--text-secondary)', fontSize: '14px' }}>{v.state || v.region}</td>
                       <td style={{ padding: '0 16px', color: 'var(--text-secondary)', fontSize: '14px' }}>
-                        {isEst ? <span style={{ color: 'var(--text-tertiary)', fontStyle: 'italic' }}>~50K est.</span> : formatNumber(v.population)}
+                        {isEst ? <span style={{ color: 'var(--text-tertiary)', fontStyle: 'italic' }}>~500K est.</span> : formatNumber(v.population)}
                       </td>
                       <td style={{ padding: '0 16px', color: color, fontSize: '13px', fontWeight: 600 }}>{formatNumber(waterDemandKL)} kL/d</td>
                       <td style={{ padding: '0 16px' }}>
@@ -252,14 +262,15 @@ export default function RiskClassification() {
               <h3 className="section-header">Assessment Model</h3>
             </div>
             <p className="body-text" style={{ color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              The composite severity score (0–100) is aggregated across three primary factors, normalized via backend processing:
+              The composite severity score (0–99.9) aggregates 4 weighted pillars plus a ±4 pt trend acceleration modifier (TAM), scaled via piecewise linear compression:
             </p>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <WeightRow label="Rainfall Deficit" weight={50} color="var(--accent-blue)" />
-            <WeightRow label="GW Depletion" weight={30} color="var(--accent-cyan)" />
-            <WeightRow label="Population Gap" weight={20} color="#8b5cf6" />
+            <WeightRow label="Rainfall Deficit (RDI)" weight={35} color="var(--accent-blue)" />
+            <WeightRow label="Soil Moisture (SMA)" weight={30} color="var(--accent-cyan)" />
+            <WeightRow label="Dry Streak (CDD)" weight={20} color="var(--accent-amber)" />
+            <WeightRow label="Pop. Pressure (PPA)" weight={10} color="#8b5cf6" />
           </div>
 
           <div style={{ borderTop: '1px solid var(--divider)', paddingTop: '24px' }}>
@@ -302,7 +313,7 @@ function MatrixRow({ label, threshold, color }) {
         <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: color, boxShadow: `0 0 6px ${color}` }} />
         <span style={{ fontSize: '14px', fontWeight: 700, color: color }}>{label.toUpperCase()}</span>
       </div>
-      <span style={{ fontSize: '12px', color: 'var(--text-tertiary)', fontWeight: 600 }}>&gt; {threshold} PTS</span>
+      <span style={{ fontSize: '12px', color: 'var(--text-tertiary)', fontWeight: 600 }}>&ge; {threshold} PTS</span>
     </div>
   );
 }

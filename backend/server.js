@@ -75,10 +75,10 @@ mongoose.connect(MONGO_URI)
           seedingProgress.phase = 'complete';
         }
         
-        // Check if daily job has run today for all districts
+        // Check if daily job has run today (UTC) for all districts
         const DroughtRisk = (await import('./models/DroughtRisk.js')).default;
         const today = new Date();
-        today.setHours(0, 0, 0, 0);
+        today.setUTCHours(0, 0, 0, 0);
         const todayRiskCount = await DroughtRisk.countDocuments({ date: { $gte: today } });
         const geocodedCount = await Village.countDocuments({
           geocodingStatus: { $in: ['complete', 'approximate', 'centroid'] },

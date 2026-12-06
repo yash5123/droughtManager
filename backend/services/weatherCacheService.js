@@ -6,20 +6,30 @@ const OPEN_METEO_FORECAST = 'https://api.open-meteo.com/v1/forecast';
 const BATCH_SIZE = 50;
 const today = () => new Date().toISOString().split('T')[0];
 
+function computeSoilMoistureAvg(soilMoistureArray = []) {
+  const valid = soilMoistureArray.filter(v => v != null && Number.isFinite(v));
+  return valid.length > 0
+    ? valid.reduce((a, b) => a + b, 0) / valid.length
+    : null;
+}
+
 /**
  * 2A - Implement the archive data reader
  */
 export async function getArchiveWeather(villageId, lat, lon) {
+  if (lat == null || lon == null) {
+    throw new Error(`Coordinates missing for village ${villageId}`);
+  }
   const cacheDate = today();
 
   const cached = await DailyWeatherCache.findOne({ villageId, cacheDate });
   let precipitationArray, soilMoistureArray, totalPrecipitation30d_mm, avgSoilMoistureFrac;
 
   if (cached) {
-    precipitationArray = cached.precipitationArray;
-    soilMoistureArray = cached.soilMoistureArray;
-    totalPrecipitation30d_mm = cached.totalPrecipitation30d_mm;
-    avgSoilMoistureFrac = cached.avgSoilMoistureFrac;
+    precipitationArray = cached.precipitationArray || [];
+    soilMoistureArray = cached.soilMoistureArray || [];
+    totalPrecipitation30d_mm = cached.totalPrecipitation30d_mm ?? 0;
+    avgSoilMoistureFrac = cached.avgSoilMoistureFrac ?? computeSoilMoistureAvg(soilMoistureArray);
   } else {
     // Cache miss - fetch from API
     const endDate = cacheDate;
@@ -36,9 +46,7 @@ export async function getArchiveWeather(villageId, lat, lon) {
     precipitationArray = data.daily?.precipitation_sum || [];
     soilMoistureArray = data.daily?.soil_moisture_0_to_7cm_mean || [];
     totalPrecipitation30d_mm = precipitationArray.reduce((a, b) => a + (b || 0), 0);
-    avgSoilMoistureFrac = soilMoistureArray.length 
-      ? soilMoistureArray.reduce((a, b) => a + (b || 0), 0) / soilMoistureArray.length
-      : 0;
+    avgSoilMoistureFrac = computeSoilMoistureAvg(soilMoistureArray);
 
     await DailyWeatherCache.findOneAndUpdate(
       { villageId, cacheDate },
@@ -53,10 +61,11 @@ export async function getArchiveWeather(villageId, lat, lon) {
     );
   }
 
+  const dayCount = precipitationArray.length || 31;
   return {
     daily: {
-      time: Array.from({ length: 31 }, (_, i) => {
-        const d = new Date(Date.now() - (30 - i) * 24 * 60 * 60 * 1000);
+      time: Array.from({ length: dayCount }, (_, i) => {
+        const d = new Date(Date.now() - (dayCount - 1 - i) * 24 * 60 * 60 * 1000);
         return d.toISOString().split('T')[0];
       }),
       precipitation_sum: precipitationArray,
@@ -77,16 +86,12 @@ export async function preloadArchiveCacheForAllVillages(villages, onProgress) {
   const startDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
     .toISOString().split('T')[0];
 
-  const uncached = [];
-  let checkedCount = 0;
-  for (const village of villages) {
-    const exists = await DailyWeatherCache.exists({ villageId: village._id, cacheDate });
-    if (!exists) uncached.push(village);
-    checkedCount++;
-    if (checkedCount % 100 === 0 && onProgress) {
-      onProgress(0, villages.length, `Analyzing cache (${checkedCount}/${villages.length})...`);
-    }
+  if (onProgress) {
+    onProgress(0, villages.length, `Checking cache for ${villages.length} districts...`);
   }
+  const existingDocs = await DailyWeatherCache.find({ cacheDate }).select('villageId').lean();
+  const cachedIds = new Set(existingDocs.map(doc => String(doc.villageId)));
+  const uncached = villages.filter(v => !cachedIds.has(String(v._id)));
 
   console.log(`[Cache] ${villages.length - uncached.length} cache hits, ${uncached.length} need fetching`);
 
@@ -110,12 +115,11 @@ export async function preloadArchiveCacheForAllVillages(villages, onProgress) {
 
     const bulkOps = dataArray.map((data, index) => {
       const village = batch[index];
+      if (!data || !village) return null;
       const precipitationArray = data.daily?.precipitation_sum || [];
       const soilMoistureArray = data.daily?.soil_moisture_0_to_7cm_mean || [];
       const totalPrecipitation30d_mm = precipitationArray.reduce((a, b) => a + (b || 0), 0);
-      const avgSoilMoistureFrac = soilMoistureArray.length
-        ? soilMoistureArray.reduce((a, b) => a + (b || 0), 0) / soilMoistureArray.length
-        : 0;
+      const avgSoilMoistureFrac = computeSoilMoistureAvg(soilMoistureArray);
 
       return {
         updateOne: {
@@ -132,7 +136,7 @@ export async function preloadArchiveCacheForAllVillages(villages, onProgress) {
           upsert: true
         }
       };
-    });
+    }).filter(Boolean);
 
     if (bulkOps.length > 0) {
       await DailyWeatherCache.bulkWrite(bulkOps);
@@ -148,17 +152,20 @@ export async function preloadArchiveCacheForAllVillages(villages, onProgress) {
  * 2C - Implement the forecast cache reader
  */
 export async function getForecastWeather(villageId, lat, lon) {
+  if (lat == null || lon == null) {
+    throw new Error(`Coordinates missing for village ${villageId}`);
+  }
   const cacheDate = today();
 
   const cached = await ForecastCache.findOne({ villageId, cacheDate });
   let precipitationForecast, probabilityForecast, forecastDates, totalPrecip16d_mm, dryDaysCount;
 
   if (cached) {
-    precipitationForecast = cached.precipitationForecast;
-    probabilityForecast = cached.probabilityForecast;
-    forecastDates = cached.forecastDates;
-    totalPrecip16d_mm = cached.totalPrecip16d_mm;
-    dryDaysCount = cached.dryDaysCount;
+    precipitationForecast = cached.precipitationForecast || [];
+    probabilityForecast = cached.probabilityForecast || [];
+    forecastDates = cached.forecastDates || [];
+    totalPrecip16d_mm = cached.totalPrecip16d_mm ?? 0;
+    dryDaysCount = cached.dryDaysCount ?? 0;
   } else {
     const url = `${OPEN_METEO_FORECAST}`
       + `?latitude=${lat}&longitude=${lon}`
@@ -171,7 +178,7 @@ export async function getForecastWeather(villageId, lat, lon) {
     probabilityForecast = data.daily?.precipitation_probability_max || [];
     forecastDates = data.daily?.time || [];
     totalPrecip16d_mm = precipitationForecast.reduce((a, b) => a + (b || 0), 0);
-    dryDaysCount = precipitationForecast.filter(d => (d || 0) < 1).length;
+    dryDaysCount = precipitationForecast.filter(d => d != null && d < 1).length;
 
     await ForecastCache.findOneAndUpdate(
       { villageId, cacheDate },
@@ -203,7 +210,10 @@ export async function getForecastWeather(villageId, lat, lon) {
  * 2D - Implement the simulation cache reader
  */
 export async function getSimulationWeather(lat, lon, timeHorizonDays) {
-  const cacheKey = `${lat.toFixed(4)}_${lon.toFixed(4)}_${timeHorizonDays}d_${today()}`;
+  const latNum = Number(lat);
+  const lonNum = Number(lon);
+  const horizon = Math.min(365, Math.max(1, parseInt(timeHorizonDays, 10) || 30));
+  const cacheKey = `${latNum.toFixed(4)}_${lonNum.toFixed(4)}_${horizon}d_${today()}`;
 
   const cached = await SimulationCache.findOne({ cacheKey });
   if (cached) {
@@ -216,17 +226,17 @@ export async function getSimulationWeather(lat, lon, timeHorizonDays) {
   }
 
   const endDate = today();
-  const startDate = new Date(Date.now() - timeHorizonDays * 24 * 60 * 60 * 1000)
+  const startDate = new Date(Date.now() - horizon * 24 * 60 * 60 * 1000)
     .toISOString().split('T')[0];
 
   const archiveUrl = `${OPEN_METEO_ARCHIVE}`
-    + `?latitude=${lat}&longitude=${lon}`
+    + `?latitude=${latNum}&longitude=${lonNum}`
     + `&start_date=${startDate}&end_date=${endDate}`
     + `&daily=precipitation_sum,soil_moisture_0_to_7cm_mean`
     + `&timezone=Asia%2FKolkata`;
 
   const forecastUrl = `${OPEN_METEO_FORECAST}`
-    + `?latitude=${lat}&longitude=${lon}`
+    + `?latitude=${latNum}&longitude=${lonNum}`
     + `&daily=precipitation_sum`
     + `&forecast_days=16`
     + `&timezone=Asia%2FKolkata`;
@@ -240,16 +250,21 @@ export async function getSimulationWeather(lat, lon, timeHorizonDays) {
   const soilMoistureArray = archiveData.daily?.soil_moisture_0_to_7cm_mean || [];
   const forecastArray = forecastData.daily?.precipitation_sum || [];
 
-  await SimulationCache.create({
-    cacheKey,
-    latitude: lat,
-    longitude: lon,
-    timeHorizonDays,
-    precipitationArray,
-    soilMoistureArray,
-    forecastArray,
-    fetchedAt: new Date()
-  });
+  await SimulationCache.findOneAndUpdate(
+    { cacheKey },
+    {
+      $set: {
+        latitude: latNum,
+        longitude: lonNum,
+        timeHorizonDays: horizon,
+        precipitationArray,
+        soilMoistureArray,
+        forecastArray,
+        fetchedAt: new Date()
+      }
+    },
+    { upsert: true, new: true }
+  );
 
   return { precipitationArray, soilMoistureArray, forecastArray, source: 'api' };
 }

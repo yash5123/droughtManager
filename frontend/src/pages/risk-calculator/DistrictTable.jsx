@@ -32,12 +32,12 @@ export default function DistrictTable({
         <div className="filter-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '20px' }}>
           <div style={{ display: 'flex', gap: '24px', alignItems: 'center' }}>
             <div style={{ display: 'flex', background: 'rgba(255,255,255,0.05)', padding: '6px', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.1)', gap: '4px', backdropFilter: 'blur(10px)' }}>
-              {['All', 'Extreme', 'Severe', 'Normal'].map(label => (
+              {['All', 'Extreme', 'Severe', 'Moderate', 'Normal'].map(label => (
                 <button 
                   key={label}
                   onClick={() => setRiskFilter(label)}
                   style={{ 
-                    padding: '10px 18px', 
+                    padding: '10px 14px', 
                     borderRadius: '10px', 
                     border: 'none', 
                     background: riskFilter === label ? 'var(--accent-blue)' : 'transparent',
@@ -46,7 +46,7 @@ export default function DistrictTable({
                     fontWeight: 700,
                     cursor: 'pointer',
                     transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                    minWidth: '90px',
+                    minWidth: '76px',
                     textTransform: 'uppercase',
                     letterSpacing: '0.5px'
                   }}
@@ -152,7 +152,7 @@ export default function DistrictTable({
                 >
                   <td>
                     <div style={{ fontWeight: 600 }}>{v.name}</div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>{v.district}, {v.state}</div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>{v.district ? `${v.district}, ` : ''}{v.state}</div>
                   </td>
                   <td>
                     <div style={{ fontSize: '18px', fontWeight: 800, color: level.color }}>{score.toFixed(1)}</div>
@@ -172,6 +172,11 @@ export default function DistrictTable({
             })}
           </tbody>
         </table>
+        {filteredVillages.length === 0 && (
+          <div style={{ padding: '48px', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '13px' }}>
+            No districts match current filters.
+          </div>
+        )}
       </div>
 
       <div style={{ padding: '16px 24px', background: 'rgba(0,0,0,0.1)', borderTop: '1px solid var(--divider)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

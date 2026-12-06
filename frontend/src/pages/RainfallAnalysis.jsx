@@ -8,7 +8,7 @@ import { exportToCSV } from '../utils/csv.js';
 import { fetchHistoricalWeather } from '../services/weatherService.js';
 import { getRiskLevel } from '../utils/riskLevels.js';
 
-const PERIODS = [{ label: '7 Days', days: 7 }, { label: '30 Days', days: 30 }];
+const PERIODS = [{ label: '7 Days', days: 7 }, { label: '30 Days', days: 30 }, { label: '90 Days', days: 90 }];
 
 
 // Mock data injection removed to prioritize real server data.
@@ -48,7 +48,9 @@ export default function RainfallAnalysis() {
 
   useEffect(() => {
     if (!effectiveVillage?._id) return;
-    fetchHistoricalWeather(effectiveVillage._id).then(({ data }) => {
+    let cancelled = false;
+    fetchHistoricalWeather(effectiveVillage._id, period).then(({ data }) => {
+      if (cancelled) return;
       const precipRaw = data?.daily?.precipitation_sum || data?.precipitationArray;
       const timeRaw = data?.daily?.time || Array.from({ length: precipRaw?.length || 0 }, (_, i) => {
         const d = new Date(Date.now() - ((precipRaw?.length || 31) - 1 - i) * 24 * 60 * 60 * 1000);
@@ -64,7 +66,11 @@ export default function RainfallAnalysis() {
       const time = timeRaw.slice(availableLength - sliceCount);
 
       const total = precip.reduce((s, val) => s + (val || 0), 0);
-      const expected = (effectiveVillage.historicalAvgAnnualRainfall_mm || effectiveVillage.avgAnnualRainfall || 600) * (period / 365);
+      const monthlyBaseline = effectiveVillage.metricsSnapshot?.historicalMonthlyAvg;
+      const annualBaseline = effectiveVillage.historicalAvgAnnualRainfall_mm || effectiveVillage.avgAnnualRainfall;
+      const expected = monthlyBaseline != null
+        ? monthlyBaseline * (period / 30)
+        : (annualBaseline || 600) * (period / 365);
       const anomalyPct = expected > 0 ? Math.round(((expected - total) / expected) * 100) : 0;
 
       setWeatherData({
@@ -74,10 +80,11 @@ export default function RainfallAnalysis() {
         metrics: { totalRain: Math.round(total * 10) / 10, expected: Math.round(expected), anomalyPct }
       });
     });
+    return () => { cancelled = true; };
   }, [effectiveVillage, period]);
 
   const filteredList = useMemo(() => {
-    let list = activeVillages;
+    let list = [...activeVillages];
     if (search) list = list.filter(v => v.name?.toLowerCase().includes(search.toLowerCase()) || v.state?.toLowerCase().includes(search.toLowerCase()));
     if (filter !== 'All') list = list.filter(v => getRiskLevel(v.riskScore).label === filter);
 
@@ -95,8 +102,8 @@ export default function RainfallAnalysis() {
 
   const dailyAvg = selectedVillageMetrics?.expected ? Math.round((selectedVillageMetrics.expected / period) * 10) / 10 : 0;
   const anomalyPct = selectedVillageMetrics?.anomalyPct ?? 0;
-  const driestDay = useMemo(() => villageTimeSeries?.reduce((min, d) => d.rain < min.rain ? d : min, villageTimeSeries[0]) || null, [villageTimeSeries]);
-  const wettestDay = useMemo(() => villageTimeSeries?.reduce((max, d) => d.rain > max.rain ? d : max, villageTimeSeries[0]) || null, [villageTimeSeries]);
+  const driestDay = useMemo(() => (villageTimeSeries?.length ? villageTimeSeries.reduce((min, d) => d.rain < min.rain ? d : min, villageTimeSeries[0]) : null), [villageTimeSeries]);
+  const wettestDay = useMemo(() => (villageTimeSeries?.length ? villageTimeSeries.reduce((max, d) => d.rain > max.rain ? d : max, villageTimeSeries[0]) : null), [villageTimeSeries]);
   const daysBelowBaseline = useMemo(() => villageTimeSeries?.filter(d => d.rain < dailyAvg).length || 0, [villageTimeSeries, dailyAvg]);
 
   return (
