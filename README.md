@@ -54,11 +54,11 @@ Explore the live platform and see the data in action:
 </div>
 
 > [!TIP]
-> No login is required to explore the public monitoring dashboards. Administrative access is required only for triggering emergency tanker dispatches.
+> No login is required to explore the public monitoring dashboards. An authenticated operator account (Email/Password or Google) is required only for triggering emergency tanker dispatches and manual background updates.
 
 <div align="center">
   <img src="docs/screenshots/overview.png" width="900" alt="Overview Dashboard" />
-  <p><i>The Central Command Overview: Real-time risk distribution and pulsing geospatial alerts in Light Mode.</i></p>
+  <p><i>The Central Command Overview: Real-time risk distribution and severity-coded geospatial alerts in Light Mode.</i></p>
 </div>
 
 <img src="https://raw.githubusercontent.com/andreasbm/readme/master/assets/lines/rainbow.png" />
@@ -102,7 +102,7 @@ At the heart of AqvaSense is a proprietary scientific instrument: the **Composit
 - 🔴 **Extreme (70-99.9)**: Emergency; immediate logistics deployment required.
 
 > [!TIP]
-> A score of exactly 100.0 is mathematically impossible by design. The piecewise compression function approaches the maximum asymptotically to ensure the most extreme case is always a fraction away from "saturation."
+> A score of exactly 100.0 is impossible by design. The 5-segment piecewise linear compression function caps the maximum output at 99.9 to preserve separation across extreme drought zones without saturation.
 
 <img src="https://raw.githubusercontent.com/andreasbm/readme/master/assets/lines/rainbow.png" />
 
@@ -219,7 +219,7 @@ At the heart of AqvaSense is a proprietary scientific instrument: the **Composit
 </div>
 
 > [!NOTE]
-> Every number above is derived from live production data processed through the AqvaSense pipeline.
+> Snapshot metrics above are derived from production telemetry processed through the AqvaSense pipeline.
 
 <img src="https://raw.githubusercontent.com/andreasbm/readme/master/assets/lines/rainbow.png" />
 
